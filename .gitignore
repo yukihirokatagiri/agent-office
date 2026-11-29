@@ -2,6 +2,9 @@ __pycache__/
 .venv/
 node_modules/
 .env
+# state of live/claude_hook.py, if someone keeps it inside the checkout
+attention-state/
+agent-office-hook/
 *.local.json
 
 .env.*

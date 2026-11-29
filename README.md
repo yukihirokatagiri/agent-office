@@ -2,7 +2,7 @@
 
 A screen that shows jobs running on [agent-cluster](https://github.com/yukihirokatagiri/agent-cluster) (work started from a person's instruction or from GitHub and Azure DevOps tickets) as the everyday life of a small company. It is a separate repository from agent-cluster.
 
-Status: **early preparation** (2026-11-29). There is a prototype that runs on sample data, and a small live view that reads a real agent-cluster.
+Status: **early preparation** (2026-11-29). There is a prototype that runs on sample data, and a relay that shows a real agent-cluster on the prototype's office screen (`python3 live/relay.py --config reader.json`, or `--sample` without a cluster).
 
 The interface with agent-cluster is defined on the agent-cluster side, in [Viewer API v1](https://github.com/yukihirokatagiri/agent-cluster/blob/main/docs/viewer-api-v1.md) (proposed).
 

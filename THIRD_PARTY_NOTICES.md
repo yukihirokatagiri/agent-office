@@ -2,6 +2,8 @@
 
 agent-office is licensed under the Apache License 2.0 ([LICENSE](LICENSE)).
 
+The developers' muttering lines (`prototype/dev-mutters.js`) were supplied by the owner, who confirmed on 2026-11-29 that they were written by the owner or generated with AI tools and are free to use. Names of AI tools and cloud services in them are replaced by generic words.
+
 agent-office has no package dependencies. The relay (`live/relay.py`) and the tests use only the Python standard library, and the pages are self-contained HTML files.
 
 Checked on 2026-11-29 for the files that are published:
