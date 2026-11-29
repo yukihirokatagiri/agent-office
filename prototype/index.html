@@ -1,0 +1,2445 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スクラム開発会社（お試し版）</title>
+<script>window.onerror = (m, s, l) => { document.title = `ERROR ${m} @${l}`; };</script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #3b4a63; color: #3a2c1c; font: 14px/1.5 "Yu Gothic UI", "Meiryo", sans-serif; }
+  main { max-width: 1340px; margin: 0 auto; padding: 8px; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) 330px; }
+  .win { background: #fff6dc; border: 3px solid #7a5530; border-radius: 8px; box-shadow: inset 0 0 0 2px #f2d79a; padding: 6px 10px; }
+  header, nav { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+  header b { font-size: 17px; }
+  nav { gap: 6px; color: #fff; font-size: 12px; }
+  .num { font: 700 20px/1 Consolas, monospace; color: #c0561b; }
+  .turn { margin-left: auto; padding: 2px 10px; border-radius: 6px; background: #e8dcc0; font-weight: 700; }
+  .turn.on { background: #e8462f; color: #fff; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { background: #f58a2a; } }
+  main { max-width: 1500px !important; }
+  #stage { position: relative; overflow: hidden; background: #8fc1e3; border: 3px solid #7a5530; border-radius: 8px; align-self: start; justify-self: center; width: 100%; }
+  canvas { display: block; width: 100%; image-rendering: pixelated; }
+  #layer { position: absolute; inset: 0; pointer-events: none; }
+  .bubble, .pop, .tag, .label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; }
+  .bubble { background: #fff; border: 2px solid #3a2c1c; border-radius: 8px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+  .bubble.alert { background: #ffe36b; z-index: 2; }
+  .pop { font: 800 12px/1 "Yu Gothic UI", sans-serif; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 2px 0 #fff; }
+  .tag { background: #fff6dc; border: 2px solid #7a5530; border-radius: 6px; padding: 2px 8px; font-size: 12px; z-index: 3; }
+  .label.dept { font-size: 9px; padding: 0 4px; border-radius: 3px; text-shadow: 0 0 2px #000; }
+  .label.who { font-size: 10px; font-weight: 600; }
+  .label { font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  #banner { position: absolute; left: 0; right: 0; top: 36%; text-align: center; padding: 8px; font-size: 28px; font-weight: 900;
+    color: #fff; background: #d9541e; border-block: 4px solid #ffd45e; display: none; animation: slide .35s ease-out; z-index: 4; }
+  #banner.quiet { background: #5b6477; border-color: #c7ccd8; }
+  @keyframes slide { from { transform: translateX(-100%); } }
+  aside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  #desk { max-height: calc(100vh - 640px); min-height: 150px; overflow: auto; }
+  #desk h2 { margin: 0 0 4px; font-size: 15px; }
+  .card { background: #fff; border: 2px solid #c9a86a; border-radius: 6px; padding: 3px 8px; margin: 5px 0; }
+  .card small { display: block; color: #6d5b43; }
+  button { font: inherit; font-weight: 700; padding: 2px 10px; border: 2px solid #7a5530; border-radius: 6px; background: #ffd45e; color: #3a2c1c; cursor: pointer; }
+  button.sub { background: #fff; }
+  button:focus-visible { outline: 3px solid #1f6fd0; outline-offset: 1px; }
+  button[aria-pressed="true"] { background: #7a5530; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .badge { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff; }
+  .ok { background: #2f8f4e; } .un { background: #8a7c66; }
+  #board { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  #board h3 { margin: 0 0 3px; font-size: 13px; }
+  .note { background: #fff3a0; border-radius: 3px; padding: 1px 6px; margin: 3px 0; font-size: 12px; box-shadow: 1px 2px 0 #0002;
+    border-left: 8px solid var(--c, #bbb); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .note.bad { background: #ffc7b8; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    #desk { order: -1; max-height: none; }
+    #board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+<main>
+  <header class="win">
+    <b id="sprint"></b><span class="num" id="clock"></span>
+    <span>残り <span class="num" id="left">0</span> 件</span>
+    <span id="teamleft"></span>
+    <span>受け入れ <span class="num" id="acc">0</span> 件</span>
+    <span>調べる <span class="num" id="t-read">0</span> 作る <span class="num" id="t-edit">0</span> 試す <span class="num" id="t-run">0</span></span>
+    <span class="turn" id="turn"></span>
+  </header>
+  <nav>
+    <button class="sub" id="auto" aria-pressed="true">自律モード</button>
+    <button class="sub" id="names" aria-pressed="true">名前を表示</button>
+    <button class="sub" id="reroll">人数を引き直す</button><span id="people" class="row" style="margin:0"></span>
+    <span style="margin-left:10px">付箋/回</span><span id="amount" class="row" style="margin:0"></span>
+    <button class="sub" id="add" style="margin-left:10px">＋付箋を足す</button>
+    <button class="sub" id="speed" aria-pressed="false">2 倍速</button>
+    <button class="sub" id="pause" aria-pressed="false">一時停止</button>
+    <button class="sub" id="again">最初から</button>
+    <button class="sub" id="look">自分の見た目を変える</button>
+    <span>お試し版・タスクは見本で、実際の開発はしていません</span>
+  </nav>
+  <div id="stage">
+    <canvas id="room" aria-label="開発室"></canvas>
+    <div id="layer"></div>
+    <div id="banner" role="status"></div>
+  </div>
+  <aside>
+    <section class="win" id="desk" aria-live="polite"></section>
+    <section class="win"><b>価値の見え方（数字は架空）</b><div id="value"></div></section>
+    <section class="win"><b>壁の決めごと</b><div id="rules"></div></section>
+    <details class="win"><summary><b>自律の判断の記録</b></summary><div id="journal"></div></details>
+    <details class="win"><summary><b>今日のできごと（飾り）</b></summary><div id="events"></div></details>
+  </aside>
+  <section id="board"></section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const cv = $('room'), g = cv.getContext('2d'), layer = $('layer');
+const q = new URLSearchParams(location.search);
+/* each team draws its own size, 3 to 7; ?p=N or ?sizes=3,7,5 fixes it */
+const draw3to7 = () => { let d; do { d = [0, 1, 2].map(() => 3 + Math.floor(Math.random() * 5)); } while (d[0] === d[1] && d[1] === d[2]); return d; };
+let SIZES = q.get('sizes') ? q.get('sizes').split(',').map(Number) : +q.get('p') ? [0, 1, 2].map(() => +q.get('p')) : draw3to7();
+let NAMES_ON = true;
+let PEOPLE = SIZES[0] + SIZES[1] + SIZES[2], AMOUNT = +q.get('n') || 12;
+const TEAMS = [
+  { key: 'A', name: '予約', color: '#2f76c9', rug: '#2f76c933', items: ['空き枠の一覧', '予約を登録する', '予約フォーム', '予約の取り消し', '予約の変更', '日時の検索', '定員の管理', '重複の防止'] },
+  { key: 'B', name: '会員', color: '#2f9150', rug: '#2f915033', items: ['利用者の登録', 'ログイン', '確認メール', '通知の設定', '履歴の表示', '入力の確認', 'エラー画面', 'パスワード再設定'] },
+  { key: 'C', name: '管理', color: '#d9641e', rug: '#d9641e33', items: ['管理画面', '休業日の設定', 'CSV の出力', '祝日の取り込み', '利用の集計', '権限の設定', '操作の記録', '帳票の印刷'] },
+];
+const FIRST = t => SIZES.slice(0, t).reduce((a, b) => a + b, 0), teamOf = i => (i < SIZES[0] ? 0 : i < SIZES[0] + SIZES[1] ? 1 : 2), GAP = 5.0;
+const boardX = t => 3.2 + t * GAP;
+
+/* ---------- room: grows with the team ---------- */
+let R;
+function layout() {
+  const n = PEOPLE, rows = Math.max(3, Math.ceil((PEOPLE + 6) / 6));
+  const gx = 2.1, gy = 2.0, left = 2.4, top = 1.9;
+  const COLS = Math.max(14, Math.ceil(left + 3 * GAP + 0.6) + 6), ROWS = Math.ceil(top + rows * gy + 8.2);
+  const desks = Array.from({ length: rows * 6 }, (_, i) => ({ x: left + (i % 6) * 2.5, y: top + Math.floor(i / 6) * gy }));
+  const tableW = Math.min(4.5, 1.9 + n / 8);
+  R = { COLS, ROWS, desks, OX: ROWS * 16 + 24, OY: 66, W: (COLS + ROWS) * 16 + 48, H: (COLS + ROWS) * 8 + 82,
+    door: [0.5, ROWS - 1.6], board: [Math.min(COLS - 4, 5.2), 0.9], boardX: Math.min(COLS - 6, 3.4),
+    table: { x: Math.max(4.8, COLS - tableW - 5.2), y: ROWS - 2.8, w: tableW }, lx: COLS - 5.7, po: { x: left + 0.7, y: top + rows * gy + 0.5 }, sy: top + rows * gy + 2.5, sx: 2.2,
+    coffee: [COLS - 1.1, 0.9], window: [1.6, 0.9] };
+  {
+    const rows = Math.max(3, Math.ceil((PEOPLE + 6) / 6));
+    const Wy = Math.max(8.2, 1.9 + rows * 2 + 1.2);
+    const COLS = 31, ROWS = Math.ceil(Wy + 7.2), Nx = 17.8, Mx = 11.8, Hx = 13.4;
+    Object.assign(R, { COLS, ROWS, Wy, Nx, Mx, Hx, Cx: 24, Yx: 24.4, Fx: 24.4, Fy: Wy - 4.0, Ny: 3.2, OX: (ROWS + 6.4) * 16 + 12, W: (COLS + ROWS + 6.4) * 16 + 36, H: (COLS + ROWS) * 8 + 128,
+      door: [Mx + 0.8, ROWS - 0.3], lx: Nx, sy: Wy + 2.9, sx: 2.2, coffee: [COLS - 0.9, Wy + 2.5],
+      table: { x: Hx + 1.6, y: Wy + 4.0, w: Math.min(4.5, 1.9 + PEOPLE / 8) } });
+  }
+  cv.width = R.W; cv.height = R.H;
+  // keep the whole room in view without scrolling
+  $('stage').style.maxWidth = `${Math.max(1040, (innerHeight - 262) * R.W / R.H)}px`;
+}
+const iso = (x, y, z = 0) => [R.OX + (x - y) * 16, R.OY + (x + y) * 8 - z];
+
+/* ---------- data (made up) ---------- */
+const NAMES = ['空き枠の一覧', '予約を登録する', '予約フォーム', '確認メール', '予約の取り消し', '管理画面', '利用者の登録', 'ログイン', '日時の検索', '休業日の設定',
+  '通知の設定', '予約の変更', 'CSV の出力', '入力の確認', 'エラー画面', '履歴の表示', '定員の管理', '祝日の取り込み', '重複の防止', '利用の集計'];
+const nameOf = i => NAMES[i % NAMES.length] + (i >= NAMES.length ? ` ${Math.floor(i / NAMES.length) + 1}` : '');
+/* sample backlog written like real tickets: kind, title, acceptance, what was done, how to check, and sometimes a question */
+const TASKS = [[
+  ['機能', '空き枠APIに日付の範囲指定を足す', 'from と to の間の空き枠だけが返る。31日超は 400', 'GET /slots に from・to を追加', '31日と32日の2通りで呼ぶ'],
+  ['不具合', '同じ枠への同時予約が両方成功する', '同時に2件送ると1件は 409 になる', '一意制約と 409 の応答を追加', '並列リクエストのテストを実行', 'DB の一意制約とアプリ側の排他、どちらで防ぎますか？', ['DB の一意制約', 'アプリ側の排他']],
+  ['テスト', '予約の取り消しの境界値テスト', '開始の24時間前ちょうどの扱いがテストで固定される', '境界の3ケースを追加', 'pytest -k cancel'],
+  ['改善', '空き枠の検索が遅い', '1万件で応答の95%が200ms以内', '日付と店舗の複合索引を追加', '計測スクリプトの前後を比べる'],
+  ['調査', 'タイムゾーンの扱いを洗い出す', '保存・表示・集計の時刻の基準が一覧になる', '箇所と食い違いを一覧化', '一覧の箇所をコードで確かめる'],
+  ['機能', '予約変更APIを追加する', '変更後の枠が埋まり、元の枠が空く', 'PATCH /reservations/{id} を追加', '変更して空き枠を見る', '開始直前の変更は許可しますか？', ['24時間前まで', 'いつでも可']],
+  ['不具合', '月末の予約が一覧に出ない', '31日の予約が月表示に出る', '期間の終端の比較を修正', '再現テストが通ることを見る'],
+  ['改善', '入力エラーの応答の形をそろえる', '全APIが code・message・field を返す', 'エラー応答を共通化', '不正な入力を各APIに送る'],
+], [
+  ['機能', 'パスワード再設定の流れを作る', '期限30分のリンクで1回だけ再設定できる', '発行と再設定のAPIを追加', '使用済み・期限切れのリンクを試す', '期限切れの時、再送を自動にしますか？', ['手動で再送', '自動で再送']],
+  ['不具合', 'メール未確認でもログインできる', '未確認の利用者は 403 になる', '認証の前に確認状態を検査', '未確認の利用者でログインする'],
+  ['テスト', 'ログイン失敗の回数制限テスト', '5回失敗で15分ロックされる', '時刻を固定したテストを追加', 'pytest -k lockout'],
+  ['改善', 'パスワードの保存方式を見直す', '新方式で保存し、旧方式はログイン時に移行', 'ハッシュ方式と移行処理を追加', '旧形式の利用者でログインして確認', '旧方式の利用者はいつ移行しますか？', ['次のログイン時', '一括で移行']],
+  ['調査', '個人情報がログに出る箇所を探す', '出力箇所と項目が一覧になる', 'ログ出力を検索して一覧化', '実行ログに残らないか確かめる'],
+  ['機能', '通知の受け取り設定を追加する', 'オフにした種類のメールが送られない', '設定の保存と送信前の判定を追加', 'オフにして予約し、受信箱を見る'],
+  ['不具合', '表示名の絵文字で保存に失敗する', '絵文字を含む表示名が保存・表示できる', '文字コードと長さの検査を修正', '絵文字で登録して再表示'],
+  ['改善', '確認メールの送信を非同期にする', '送信が失敗しても予約は成立し、再送される', '送信キューと再試行を追加', 'メールを止めた状態で予約する'],
+], [
+  ['機能', '予約一覧の CSV 出力', '絞り込み結果が UTF-8（BOM 付き）で出る', '出力APIと画面のボタンを追加', '表計算ソフトで開いて文字化けを確認', '電話番号は出力に含めますか？', ['含めない', '権限者だけ含める']],
+  ['不具合', '権限のない利用者が管理APIを呼べる', '管理者以外は 403 になる', '管理APIに権限の検査を追加', '一般利用者のトークンで呼ぶ'],
+  ['テスト', '祝日の取り込みの異常系テスト', '壊れたCSVで全件が取り込まれない', '失敗時の巻き戻しをテスト', 'pytest -k holiday'],
+  ['改善', '操作の記録を追加する', '誰がいつ何を変えたかが残る', '監査ログの表と記録処理を追加', '設定を変えて記録を見る'],
+  ['調査', '月次集計の合計が合わない原因', '差の原因と再現手順が分かる', '重複集計の条件を特定', '手順どおりに再現する'],
+  ['機能', '休業日の一括登録', '期間と曜日を指定して登録できる', '一括登録APIと画面を追加', '3か月分を登録して空き枠を見る', '既存の予約がある日はどうしますか？', ['登録を止める', '警告して登録']],
+  ['不具合', '帳票の金額が1円ずれる', '丸めの順番が仕様どおりになる', '合計後に丸めるよう修正', '端数が出るデータで比べる'],
+  ['改善', '管理画面の一覧をページ分割する', '1000件でも1秒以内に表示される', 'ページ指定と索引を追加', '1000件のデータで表示時間を測る'],
+]];
+function makeItem(i, size) {
+  const team = i % 3, n = Math.floor(i / 3), T = TEAMS[team], list = TASKS[team];
+  const [type, title, accept, did, how, ask, opts] = list[n % list.length], again = Math.floor(n / list.length);
+  return { id: `${T.key}-${n + 1}`, team, type, title: title + (again ? `（${again + 1}）` : ''), accept, did, how, ask, opts, state: 'todo', color: T.color,
+    value: ['大', '中', '中', '小'][i % 4], miss: Math.random() < 0.08, test: type === '調査' || i % 7 === 5 ? 'un' : 'ok', count: 5 + (i * 3) % 11, question: !!ask, error: type !== '調査' && i % 4 === 1 };
+}
+const testLabel = t => (t.test === 'ok' ? `通過 ${t.count}/${t.count}` : t.type === '調査' ? 'テストなし（調査）' : 'テスト未確認');
+const SHIRTS = ['#2f76c9', '#38a05a', '#d9541e', '#8a56c2', '#c9a21e', '#1f9c9c', '#c24a78', '#6b7890'];
+const HAIRS = ['#4a2f1d', '#1d1d24', '#a0622d', '#d9a441', '#5b3a63', '#2d4a3a'];
+
+let S, workers, pops, bits, me, guest, client, pos, holders, visitors, LOOK = 0;
+
+/* ---------- actors ---------- */
+const roomOf = (x, y) => {
+  if (y > R.ROWS) return 'out';
+  if (y < R.Wy) return x < R.Nx ? 'work' : x >= R.Yx && y < R.Ny ? 'nap' : x >= R.Fx && y >= R.Fy ? 'rest' : 'yard';
+  if (y <= R.Wy + 1.6 || (x >= R.Mx && x <= R.Hx)) return 'hall';
+  return x < R.Mx ? 'dept' : x < R.Cx ? 'meet' : 'cafe';
+};
+/* each door: the point inside the room, then the point in the corridor */
+const doors = () => {
+  const up = R.Wy - 0.45, mid = R.Wy + 0.8, hallX = R.Mx + 0.8;
+  return { work: [[9.25, up], [9.25, mid]], rest: [[28.2, up], [28.2, mid]], nap: [[26.0, R.Ny - 0.4], [26.0, R.Ny + 0.45]], dept: [[5.6, R.Wy + 2.05], [5.6, mid]], cafe: [[R.Cx + 1.5, R.Wy + 2.05], [R.Cx + 1.5, mid]],
+    meet: [[R.Hx + 0.55, R.Wy + 3.0], [hallX, R.Wy + 3.0]], yard: [[19.6, up], [19.6, mid]], out: [[hallX, R.ROWS + 0.6], [hallX, R.ROWS - 0.4]] };
+};
+function route(from, to) {
+  let a = roomOf(...from), b = roomOf(...to);
+  if (a === b && a !== 'hall') return [to];
+  const D = doors(), pts = [], tail = [];
+  const path = [23.4, R.Ny + 0.7];
+  if (a === 'nap') { pts.push(D.nap[0], D.nap[1], path); a = 'yard'; }
+  if (b === 'nap') { tail.push(path, D.nap[1], D.nap[0]); b = 'yard'; }
+  if (a !== b) {
+    if (a !== 'hall') pts.push(D[a][0], D[a][1]);
+    if (b !== 'hall') pts.push(D[b][1], D[b][0]);
+  }
+  pts.push(...tail, to);
+  // the corridor is T shaped: turn at the junction instead of cutting through a room
+  const junction = [R.Mx + 0.8, R.Wy + 0.8], low = p => p[1] > R.Wy + 1.6, out = [];
+  let last = from;
+  for (const p of pts) {
+    if (roomOf(...last) === 'hall' && roomOf(...p) === 'hall' && low(last) !== low(p)) out.push(junction);
+    out.push(p); last = p;
+  }
+  return out;
+}
+const walk = (gx, gy) => { let path; return (w, dt) => {
+  path = path || route([w.x, w.y], [gx, gy]);
+  const [x, y] = path[0];
+  const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy), v = 6.5 * dt;
+  w.moving = true; w.sit = false;
+  w.flip = dx - dy < 0; w.away = dx + dy < 0;
+  if (d <= v) { w.x = x; w.y = y; path.shift(); if (path.length) return false; w.moving = false; path = null; return true; }
+  w.x += dx / d * v; w.y += dy / d * v; return false;
+}; };
+const wait = sec => { let t = 0; return (w, dt) => (t += dt) >= sec; };
+const act = fn => w => { fn(w); return true; };
+const say = (text, sec = 1.4, alert = false) => act(w => { w.say = { text: vary(text), t: sec, alert }; });
+const DEED = { read: ['調べる +1', '#2f76c9'], find: ['探す +1', '#6a4fc0'], think: ['練る +1', '#8a6d1f'], edit: ['作る +1', '#2f8f4e'], run: ['試す +1', '#c0561b'], error: ['エラー！', '#c23b2e'] };
+const deed = kind => act(w => {
+  pops.push({ x: w.x, y: w.y, text: DEED[kind][0], color: DEED[kind][1], t: 0 });
+  w.doing = DEED[kind][0].replace(' +1', 'ところ');
+  if (kind in S.tally) { S.tally[kind]++; $(`t-${kind}`).textContent = S.tally[kind]; }
+});
+
+function shuffleDesks() {
+  const before = S.deskAt;
+  let next;
+  do next = [...R.desks.keys()].sort(() => Math.random() - 0.5).slice(0, PEOPLE + 3);
+  while (before && next.some((desk, k) => desk === before[k]));
+  S.deskAt = next;
+  S.deskDay = S.day;
+}
+const seatOf = i => { const d = R.desks[S.deskAt[i]]; return [d.x + 0.8, d.y - 0.35]; };
+function newWorker(i) {
+  return { i, hair: HAIRS[(i * 5) % HAIRS.length], shirt: TEAMS[teamOf(i)].color, style: i % 3, x: R.door[0], y: R.door[1],
+    steps: [], hidden: true, sit: false, item: null, say: null, doing: '', idle: 1 + (i % 4) };
+}
+
+function jobSteps(w, it) {
+  const seat = seatOf(w.i), pace = 0.65 + (it.count % 4) * 0.18;
+  const steps = [
+    walk(boardX(teamOf(w.i)) + 0.4 + (w.i % 4) * 0.7, 0.9), wait(0.2),
+    act(() => { it.state = 'doing'; it.color = w.shirt; w.carry = true; }),
+    walk(...seat), act(() => { w.carry = false; w.sit = true; w.away = false; w.flip = false; }),
+  ];
+  if (it.fix) steps.push(say('引き継ぎを読みます'), wait(0.8));
+  steps.push(act(() => did(w, ['ticket', it.title])));
+  if (it.carried) steps.push(say('昨日の途中の付箋、読み直します'), wait(0.8));
+  if (S.rules.length) steps.push(say('札のとおり、テストから'), deed('run'), wait(pace));
+  steps.push(deed('read'), wait(pace), deed('find'), wait(pace), deed('think'), wait(pace));
+  if (it.question) steps.push(
+    act(() => { it.state = 'ask'; it.question = false; }),
+    walk(poDesk(teamOf(w.i)).x + 0.9, poDesk(teamOf(w.i)).y + 1.3), say('相談です！', 999, true),
+    act(() => { it.answered = false; S.asks.push({ w, it }); render(); }),
+    () => it.answered, say('わかりました'), walk(...seat), act(() => { w.sit = true; w.away = false; it.state = 'doing'; }),
+  );
+  if (it.type === '調査') steps.push(deed('read'), wait(pace), deed('find'), wait(pace), say('報告をまとめます'), deed('think'), wait(pace));
+  else steps.push(deed('edit'), wait(pace), deed('edit'), wait(pace), deed('edit'), wait(pace), deed('run'), wait(pace));
+  if (it.error) steps.push(
+    act(() => { it.bad = true; w.sweat = true; }), deed('error'), say('テストが落ちた…'), wait(1.6),
+    deed('read'), wait(pace), deed('edit'), wait(pace), deed('run'), wait(0.5),
+    act(() => { it.bad = false; w.sweat = false; w.cheer = 1.2; burst(w.x, w.y, 14); }), say('直った！'), wait(1.2),
+  );
+  const [sx, sy] = reviewSpot(w.i);
+  steps.push(...peerReview(w, it));
+  steps.push(
+    say('できました'), act(() => { w.carry = true; }), walk(sx, sy),
+    act(() => { w.carry = false; it.state = 'review'; w.item = null; w.doing = ''; w.idle = 1.5; burst(R.table.x + R.table.w / 2, R.table.y + 0.6, 6); }),
+  );
+  return steps;
+}
+function reviewSpot(i) {
+  const t = R.table, back = i % 2 === 0, per = Math.ceil(PEOPLE / 2), k = Math.floor(i / 2);
+  return [t.x + 0.2 + (t.w - 0.4) * (per < 2 ? 0.5 : k / (per - 1)), back ? t.y - 0.45 : t.y + 1.7];
+}
+
+/* breaks. Only for people with no job, and for the waits between sprints: decoration, never a claim about work */
+/* three beds, first come first served */
+const bed = n => [R.Yx + 0.7 + n * 2.1, 0.55];
+function lieDown(w) {
+  const taken = n => { const c = S.beds[n]; return c && c.until > S.clock && c.w !== w && c.w.bedN === n; };
+  const n = [0, 1, 2].find(k => !taken(k));
+  if (n === undefined) return null;
+  S.beds[n] = { w, until: S.clock + 18 }; w.bedN = n;
+  const [x, y] = bed(n);
+  return [walk(x + 0.45, y + 0.75), act(o => { o.mode = 'nap'; o.sit = false; o.away = false; o.moodT = 0.4 + n * 0.5; o.doing = '仮眠中'; })];
+}
+const MARKS = { eat: ['もぐもぐ', '🍙', '🍜'], nap: ['Zzz', 'zz…'], chat: ['💬', 'なるほど', 'それだ！', '？'], read: ['📖'], coffee: ['☕'], window: ['♪'], stretch: ['んー'], outside: ['いい天気', '風が気持ちいい', '🌳'], pong: ['ナイス！', 'もう一回！', 'それっ', 'おっと'], sofa: ['ふう', 'ちょっと休憩', '肩の力が抜けるなあ'], massage: ['ああ〜', 'そこそこ'], bench: ['いい風', '日向ぼっこ', '緑が目にしみる'], hammock: ['ゆらゆら…', '最高…', 'このまま寝そう'] };
+const KINDS = ['holder', 'nap', 'eat', 'chat', 'nap', 'holder', 'read', 'coffee', 'nap', 'window', 'outside', 'holder', 'stretch', 'chore', 'outing', 'refresh', 'holiday', 'refresh', 'refresh'];
+const leave = w => { w.mode = null; w.cup = false; w.stretch = 0; w.prop = null; w.bedN = undefined; w.chat = null; w.seatN = undefined; w.relaxN = undefined; if (w.bus) { w.bus = null; w.hidden = false; } if (w.leaving) { w.leaving = false; w.hidden = false; } if (w.gone) { w.gone = false; w.hidden = false; [w.x, w.y] = R.door; } };
+const arrive = (mode, away) => act(w => { w.mode = mode; w.away = away; w.flip = w.i % 2 === 0; w.sit = mode === 'eat' || mode === 'read'; w.moodT = 0.3 + (w.i % 5) * 0.4; });
+const atSeat = (w, mode, sec) => [walk(...seatOf(w.i)), arrive(mode, false), wait(sec), act(leave)];
+
+function breakSteps(w, want) {
+  let kind = want || KINDS[(w.i * 3 + (w.turn = (w.turn || 0) + 1)) % KINDS.length];
+  if (!want && kind === 'nap' && morning()) kind = 'coffee';
+  if (kind === 'holder') {
+    w.team = teamOf(w.i);
+    const plan = toHolder(w);
+    if (plan) return plan;
+  }
+  if (kind === 'nap') { const lie = lieDown(w); if (lie) return [...lie, wait(8 + (w.i % 5)), act(leave)]; kind = 'coffee'; }
+  if (kind === 'outing' || kind === 'holiday') {
+    if (canLeave(w) && !morning() && S.min < CLOSE - 90) { const [name, bye, hello] = any(kind === 'outing' ? OUTINGS : HOLIDAYS); return goOut(w, name, bye, hello, 12 + (w.i % 5) * 2); }
+    kind = 'chore';
+  }
+  if (kind === 'chore') return doChore(w);
+  if (kind === 'refresh') { const plan = refresh(w); if (plan) return plan; kind = 'coffee'; }
+  if (kind === 'outside') {
+    const [x, y] = benchAt(w.i % 4);
+    return [walk(x, y), arrive('outside', false), act(o => { o.sit = true; o.doing = '外で休憩'; }), wait(5 + (w.i % 3)), act(leave)];
+  }
+  if (kind === 'eat') return cafe(w, 'eat', 6 + (w.i % 3)) || atSeat(w, 'eat', 4 + (w.i % 3));
+  if (kind === 'read') return atSeat(w, 'read', 4 + (w.i % 3));
+  if (kind === 'chat') {
+    const mate = freeOne(workers.filter(o => o !== w && !o.item && !o.chat && !o.leaving && o.mode !== 'nap'), w.i);
+    if (mate) { leave(mate); return [...talkSteps(w, mate, null, null), act(leave)]; }
+  }
+  if (kind === 'chat') return [walk(boardX(teamOf(w.i)) + 0.5 + (w.i % 3) * 1.1, 1.2), arrive('chat', false), wait(3 + (w.i % 3)), act(leave)];
+  if (kind === 'coffee') { const seat = cafe(w, 'coffee', 6); if (seat) return [walk(R.coffee[0] - (w.i % 3) * 0.5, R.coffee[1] + 0.5), wait(0.8), ...seat]; }
+  if (kind === 'coffee') return [walk(R.coffee[0] - (w.i % 3) * 0.5, R.coffee[1] + 0.4), act(() => { w.cup = true; }), arrive('coffee', true), wait(2.5), act(leave)];
+  if (kind === 'window') return [walk(R.window[0] + (w.i % 3) * 0.5, R.window[1]), arrive('window', true), wait(3), act(leave)];
+  return [walk(...seatOf(w.i)), act(() => { w.sit = true; w.away = false; w.stretch = 1.5; }), arrive('stretch', false), wait(2), act(leave)];
+}
+/* retro: everyone gathers by the wall of rules */
+function huddleSteps(w) {
+  const k = w.i - FIRST(teamOf(w.i));
+  return [walk(boardX(teamOf(w.i)) + 0.4 + (k % 4) * 0.8, 1.1 + Math.floor(k / 4) * 0.7), act(() => { w.mode = 'chat'; w.sit = false; w.away = true; w.flip = false; w.moodT = (w.i % 5) * 0.5; }), wait(5)];
+}
+/* sprint review: one presents what was made, the others watch and clap */
+function reviewLife(dt) {
+  const shown = current().filter(t => t.state === 'review');
+  if (!shown.length) return;
+  S.showT = (S.showT || 0) - dt;
+  if (S.showT > 0) return;
+  S.showT = 3.2;
+  const n = S.show = ((S.show ?? -1) + 1) % shown.length, p = FIRST(shown[n].team) + n % SIZES[shown[n].team];
+  S.screen = shown[n];
+  workers.forEach((w, i) => {
+    leave(w);
+    w.say = null;
+    if (i === p) w.steps = [walk(R.table.x - 0.5, R.table.y + 0.3), act(() => { w.away = false; w.flip = false; const team = TEAMS[shown[n].team].name, title = shown[n].title; w.say = { text: any([`${team}チーム: ${title}、できました`, `${team}チームからは「${title}」です`, `「${title}」を動くようにしました`, `次は${team}チームの「${title}」をお見せします`, `「${title}」、確かめ方も用意しました`]), t: 2.6, alert: false }; w.mode = 'show'; })];
+    else {
+      const [x, y] = reviewSpot(i);
+      w.steps = [walk(x, y), act(() => { w.away = i % 2 === 1; }), wait(1.6 + (i % 4) * 0.2),
+        act(() => { if (i % 3 === n % 3) { w.say = { text: vary(['👏', '👀', 'おお'][(i + n) % 3]), t: 1.1, alert: false }; w.cheer = i % 3 === 0 ? 0.5 : 0; } })];
+    }
+  });
+}
+
+/* ---------- you (PO of team A), the other POs and ten stakeholders. Their talk is decoration ---------- */
+const MY_LOOKS = [{ hair: '#2b211c', shirt: '#33477a', style: 0 }, { hair: '#7a3f22', shirt: '#b5523f', style: 1 }, { hair: '#1d1d24', shirt: '#3f7d62', style: 2 }, { hair: '#8c8c94', shirt: '#6a4f8f', style: 0 }];
+const poDesk = t => R.desks[S.deskAt[PEOPLE + t]];
+const seatPO = t => [poDesk(t).x + 0.8, poDesk(t).y - 0.35];
+const mySeat = () => seatPO(0);
+const sitDown = mode => act(w => { w.sit = true; w.away = false; w.flip = false; w.mode = mode; });
+const doing = text => act(w => { w.doing = text; });
+const newMe = () => ({ i: 0, team: 0, me: true, ...MY_LOOKS[LOOK], x: mySeat()[0], y: mySeat()[1], steps: [], sit: true, say: null, mode: 'type', doing: '', turn: 0 });
+const newPO = t => ({ i: t, team: t, hair: HAIRS[t + 2], shirt: ['#33477a', '#1f6b3a', '#a8481a'][t], style: t, x: seatPO(t)[0], y: seatPO(t)[1], steps: [], sit: true, say: null, mode: 'type', doing: '', turn: t });
+const ROLES = ['事業責任者', '営業', '営業', 'マーケ', 'サクセス', 'サポート', '人事', '経理', '法務', '運用'];
+/* which departments each team has business with, and what they talk about */
+const TOPICS = [
+  { who: [1, 2, 4], ask: ['予約の件で相談です', '一度試してもらえますか'], reply: ['当日の変更が多くて', '来週見ます'] },
+  { who: [3, 5, 9], ask: ['問い合わせの傾向は？', '画面を直す案があります'], reply: ['ログインの質問が多いです', '助かります'] },
+  { who: [0, 6, 7, 8], ask: ['締め処理の件で確認です', '出力の形はこれで？'], reply: ['月末に集中するんです', '確認して返します'] },
+];
+const homeOf = i => [R.sx + (i % 5) * 2.2, R.sy + Math.floor(i / 5) * 1.8];
+const newHolder = i => ({ i, role: ROLES[i], hair: ['#6b6b73', '#2b211c', '#a0622d', '#8c8c94', '#4a2f1d'][i % 5], shirt: ['#3a3f4a', '#55505f', '#2f4550', '#5a4438', '#46484f'][i % 5],
+  style: i % 3, x: homeOf(i)[0], y: homeOf(i)[1], steps: [], sit: true, say: null, mode: null, hidden: false, busyUntil: 0, turn: i * 3, doing: '' });
+const newVisitor = i => ({ i, hair: ['#2b211c', '#8c8c94', '#a0622d'][i], shirt: ['#c9b48a', '#9fb4c4', '#b9a0c0'][i], style: i, x: R.door[0], y: R.door[1], steps: [], hidden: true, sit: false, say: null, mode: null });
+const reception = i => [1.9 + i * 2.1, R.ROWS - 1.3];
+
+/* small talk and muttering, put together from parts. Everyday things only, never about the work */
+const TOPIC_WORDS = 'カレー ラーメン うどん そば 寿司 餃子 唐揚げ おにぎり 味噌汁 納豆 たこ焼き お好み焼き パスタ ピザ ハンバーグ オムライス 焼き鳥 天ぷら 牛丼 サンドイッチ プリン どら焼き 大福 チョコ アイス ドーナツ せんべい ようかん クッキー シュークリーム コーヒー 緑茶 紅茶 麦茶 炭酸水 みかん すいか 桃 ぶどう 焼き芋 猫 犬 柴犬 ペンギン カワウソ ハムスター 金魚 文鳥 パンダ アルパカ くらげ カブトムシ ツバメ たぬき きつね 温泉 銭湯 サウナ キャンプ 登山 散歩 自転車 釣り 将棋 囲碁 麻雀 読書 映画 落語 盆栽 家庭菜園 パン作り 編み物 模型 写真 水族館 動物園 美術館 図書館 商店街 道の駅 屋台 朝市 喫茶店 古本屋 灯台 縁側 こたつ 風鈴 花火 桜 紅葉 梅雨 初雪 台風 夕焼け 虹 満月 流れ星 朝焼け 万年筆 手帳 付箋 マグカップ 座布団 抱き枕 加湿器 扇風機 目覚まし時計 靴下 折りたたみ傘 腹巻き 観葉植物 そろばん 輪ゴム'.split(' ');
+const OPENERS = ['', 'そういえば、', 'ねえ、', 'ところで、', 'いやあ、', 'ふと思ったけど、', '実は、', 'ちなみに、', 'あのさ、', 'そうだ、', 'うーん、', 'さて、', 'なんとなく、', 'しかし、', 'いまさらだけど、', 'ここだけの話、'];
+const MUTTERS = ['のことを考えてた', 'が気になるなあ', 'って奥が深いな', '、久しぶりだなあ', 'は最高だな', 'って不思議だ', '、いいよなあ', 'が頭から離れない', '、今年こそは', 'って意外と難しい', '、調べてみようかな', 'はまた今度にしよう', 'の夢を見た気がする', 'が恋しい'];
+const ASKS = ['って好き？', '、詳しい？', 'の話していい？', 'って知ってる？', '、試したことある？', '、どう思う？', 'って何派？', '、おすすめある？', '、興味ある？', 'の思い出ある？', 'って、あり？', '、最近どう？'];
+const REACTS = ['いいね', 'わかる', 'なるほど', 'へえ', 'それは意外', 'ほんとに？', 'たしかに', 'うんうん', 'おお', 'そうきたか', 'まじで', 'それな', 'ふむふむ', 'はいはい', 'なんと', 'あー'];
+const REPLIES = ['はいいですよね', 'なら任せて', 'は奥が深いです', 'より眠りたい', 'は週末の楽しみ', 'は子どもの頃から好き', 'はちょっと苦手', 'の話は長くなるよ', 'に目がないんです', 'は気になってた', 'なら一家言あります', 'の話、昨日もしたね', 'もいいけど昼寝もね', 'は人類の宝'];
+TOPIC_WORDS.push(...'焼き肉 しゃぶしゃぶ おでん 鍋 冷やし中華 チャーハン 麻婆豆腐 コロッケ とんかつ 親子丼 海鮮丼 ちらし寿司 肉まん 春巻き 茶碗蒸し きんぴら 肉じゃが グラタン シチュー ポトフ ホットケーキ フレンチトースト メロンパン あんパン 塩パン ベーグル クロワッサン たい焼き わらび餅 みたらし団子 かき氷 ゼリー タルト マカロン カステラ ほうじ茶 ココア 甘酒 レモネード ミルクティー りんご いちご 梨 柿 さくらんぼ キウイ バナナ マンゴー いちじく 栗 うさぎ リス モモンガ イルカ クジラ ラッコ アザラシ フクロウ インコ カメ カエル ホタル てんとう虫 ひつじ やぎ 馬 象 キリン レッサーパンダ カピバラ ボルダリング ヨガ ラジオ体操 水泳 卓球 テニス フットサル ランニング 天体観測 野鳥観察 陶芸 革細工 レザークラフト 燻製 ピクルス作り 発酵食品 プラモデル ジオラマ 切手 御朱印 ピアノ ウクレレ 三味線 合唱 漫才 歌舞伎 プラネタリウム 植物園 遊園地 城めぐり 神社 灯籠 棚田 渓谷 湖 高原 砂浜 無人島 雪まつり 盆踊り 夕立 朝霧 木枯らし 春一番 入道雲 うろこ雲 星空 オーロラ 初日の出 衣替え 栞 消しゴム 定規 ホッチキス 水筒 エコバッグ スリッパ ひざ掛け 耳かき アイマスク 卓上カレンダー 地球儀 砂時計 オルゴール 提灯'.split(' '));
+OPENERS.push('おや、', 'ほら、', 'それはそうと、', '急にごめん、', 'いやはや、', 'ここ最近、', 'じつはさ、', 'ひとつ言うと、');
+MUTTERS.push('って、いつからあったんだろう', 'のにおいがした気がする', 'があれば生きていける', '、週末に行く（する）か', 'の本を読みたい', 'って誰が考えたんだろう', 'の季節っていいな', 'のこと、母に聞こう', 'は裏切らない', 'で頭がいっぱいだ', '、考えるほど深い', 'の写真を撮りたい', 'を語れる大人になりたい', '、また流行るかも');
+ASKS.push('の季節だね？', 'で盛り上がれる？', '、得意だったりする？', 'の話、聞きたい？', '、いつから好き？', 'って奥が深くない？', '、今度どう？', 'の良さ、分かる？', '、家にある？', '、最初の記憶は？');
+REACTS.push('そうなんだ', 'いいなあ', '知らなかった', 'それは大事', 'へええ', 'むむ', '激しく同意', 'ふふっ');
+REPLIES.push('は朝がいちばん', 'のためなら早起きできる', 'は奥の手', 'を始めると止まらない', 'は祖母が詳しかった', 'の話で徹夜できる', 'は見る専門です', 'は形から入るタイプ', 'にはうるさいよ', 'は来年の目標');
+const any = list => list[Math.floor(Math.random() * list.length)];
+const monologue = () => `${any(OPENERS)}${any(TOPIC_WORDS)}${any(MUTTERS)}`;
+const askAbout = topic => `${any(OPENERS)}${topic}${any(ASKS)}`;
+const replyAbout = topic => `${any(REACTS)}、${topic}${any(REPLIES)}`;
+const sleepTalk = () => `むにゃ…${any(TOPIC_WORDS)}…`;
+const VARIETY = TOPIC_WORDS.length * (OPENERS.length * (MUTTERS.length + ASKS.length) + REACTS.length * REPLIES.length + 1);
+
+const VARIANTS = {"おはようございます":["おはようございます","おはよう！","おはようございます、今日もよろしくです","おはよー","いい朝ですね","おはようございます。電車混んでました","今日は早く着きました","おはよう、眠いね","よろしくお願いします"],"やりますか":["やりますか","さて、始めましょう","よし、いきますか","気合い入れていこう","今日もぼちぼちと","準備できました","いつでもどうぞ","腕が鳴ります"],"引き継ぎを読みます":["引き継ぎを読みます","前の結果から確認します","指摘のメモを読み込みます","どこを直すか、まず把握します","差し戻しの理由を確かめます"],"札のとおり、テストから":["札のとおり、テストから","まず失敗するテストを書こう","決めごと通り、テストが先","赤いテストから始めます","テストを書いてから手を付けます"],"昨日の途中の付箋、読み直します":["昨日の途中の付箋、読み直します","どこまでやったっけ…","昨日のメモを開きます","続きから入ります","寝たら忘れたので読み直し"],"報告をまとめます":["報告をまとめます","分かったことを整理します","一覧にしておきます","結論から書きます","根拠も添えておきます"],"相談です！":["相談です！","ちょっといいですか！","判断をお願いします！","ここで迷っています！","2分だけください！","決めてほしいことがあります！"],"わかりました":["わかりました","了解です","承知しました","その方針でいきます","なるほど、やってみます","ありがとうございます、進めます"],"テストが落ちた…":["テストが落ちた…","あれ、赤くなった","思った結果と違う…","通ってたはずなのに","ここで失敗するのか","ログを読み直そう…"],"直った！":["直った！","通った！","原因はこれだったか！","緑になった！","よし、解決！","やっと分かった！","ふぅ、直せた"],"できました":["できました","仕上がりました","終わりました！","確認待ちに出します","これで一区切り","レビューお願いします"],"お先に失礼します":["お先に失礼します","おつかれさまでした","また明日！","今日はここまで","お疲れさまです、帰ります","よい夜を","定時なので失礼します"],"どうしました？":["どうしました？","はい、聞きます","何か詰まりました？","どれどれ","座って話しましょうか","続けてください"],"どれどれ":["どれどれ","見せてください","どんな話でしょう","詳しく聞かせて","まず状況から"],"A の PO、相談です":["A の PO、相談です","ちょっと知恵を貸してください","開発から質問が来ました","判断に迷っていまして","2人で決めたいことが"],"決まりました。伝えます":["決まりました。伝えます","助かりました、戻します","その方針で伝えます","ありがとう、共有してきます","これで進めてもらいます"],"順番を相談させて":["順番を相談させて","優先順位を合わせたくて","今週の並びを確認しません？","依存がありそうで相談が","どちらを先にやりましょう"],"いいですよ":["いいですよ","もちろん","今なら大丈夫","どうぞどうぞ","聞きます"],"ではそれで":["ではそれで","それでいきましょう","決まりですね","その順で進めます","合意です"],"どう見せる？":["どう見せる？","何から見せようか","デモの流れはどうする？","一番伝えたいのは何だろう","画面は誰が操作する？","時間は何分もらえる？"],"順番はどうする？":["順番はどうする？","どれを先に出そう","難しい話は後にする？","流れを決めておこう","山場はどこにする？"],"動くところから":["動くところから","まず触ってもらおう","実物を先に見せたい","使う人の目線で話そう","困りごとから入ろう"],"次に回す分も話そう":["次に回す分も話そう","できていない分も正直に","残りの予定も伝えよう","次の一歩も添えよう","持ち越しは理由も話そう"],"いいね":["いいね","賛成","それでいこう","よさそう","わかりやすい"],"何を見せようか":["何を見せようか","今回の目玉はどれだろう","相手が知りたいのは何かな","どの成果から話そう"],"では、その順で":["では、その順で","その流れでいきましょう","決まり、準備します","ではそのように"],"お集まりありがとうございます":["お集まりありがとうございます","本日はお時間をいただきありがとうございます","それではスプリントレビューを始めます","今回の成果をご紹介します","皆さん、よろしくお願いします"],"ご意見はありますか？":["ご意見はありますか？","気になる点はありませんか","ご質問をお受けします","使う立場からいかがでしょう","率直な感想をください"],"以上です":["以上です","説明は以上になります","ご清聴ありがとうございました","本日はここまでです","引き続きよろしくお願いします"],"なるほど":["なるほど","そういうことですか","よく分かりました","理解しました","ふむ、いいですね","思ったより早いですね"],"見せてください":["見せてください","実際の画面を見たいです","触らせてもらえますか","もう一度お願いします","使うところを見せて"],"ふむふむ":["ふむふむ","ほうほう","へえ","続けてください","メモしておきます"],"ありがとうございます":["ありがとうございます","助かります","分かりやすかったです","お疲れさまでした","期待しています"],"👏":["👏","パチパチ","すごい","ナイス","やるね","お見事"],"👀":["👀","じー","どれどれ","気になる","よく見せて"],"おお":["おお","おおー","できてる","いいじゃん","早い"],"ここは？":["ここは？","この場合はどうなる？","条件は満たしてる？","確かめ方を教えて","境界はどう？"],"次はどうする？":["次はどうする？","何を変えてみよう","困ったのはどこだった？","続けたいことは何？","次に試すことを1つ決めよう"],"ふむ":["ふむ","そうだねえ","一理ある","それは大事","考えてみよう"],"おつかれさま！":["おつかれさま！","みんな、ありがとう！","よくやりました！","いいスプリントでした","ゆっくり休んで"],"よろしくお願いします":["よろしくお願いします","本日はよろしくお願いします","お世話になっております","どうぞよろしく","お手柔らかに"],"こちらこそ":["こちらこそ","こちらこそよろしくお願いします","いえいえ、こちらこそ","お待ちしていました"],"もしもし":["もしもし","はい、お電話代わりました","お待たせしました","聞こえていますか","はい、どうも"],"確認します":["確認します","調べて折り返します","少々お待ちください","資料を見てみます","担当に聞いてみます"],"お世話になっております":["お世話になっております","いつもありがとうございます","先日はどうも","ご無沙汰しております","お忙しいところ失礼します"],"折り返します":["折り返します","後ほどご連絡します","夕方までにお返事します","一度持ち帰ります","メールでもお送りします"],"お荷物です":["お荷物です","宅配便です","お届け物でーす","サインをお願いします","重いので気をつけて"],"またどうも":["またどうも","失礼します","ありがとうございましたー","またよろしくです"],"いただきます":["いただきます","わあ、おいしそう","遠慮なく","1ついただきます","ちょうど甘いものが欲しかった"],"おいしい":["おいしい","これ当たりだ","どこのお店？","しみる…","もう1個いい？"],"助かる":["助かる","糖分が染みる","差し入れ最高","生き返る","午後も頑張れる"],"おめでとう！":["おめでとう！","ハッピーバースデー！","いい1年を！","主役はこっちに！","ケーキあるよ"],"ありがとう！":["ありがとう！","照れるなあ","覚えててくれたの？","うれしい、泣きそう","今年もよろしく"],"いい汗かいた":["いい汗かいた","いい勝負だった","次は負けない","腕がなまってた","すっきりした"],"戻りました":["戻りました","ただいま戻りました","終わりました、戻ります","お待たせしました","収穫がありました"],"客先から戻りました":["客先から戻りました","ただいま、いい話が聞けました","先方、喜んでいました","宿題をもらってきました","現場は勉強になる"],"商談から戻りました":["商談から戻りました","手応えありました","次回は見積もりを持っていきます","持ち帰りの確認が1つ","先方の担当者がいい方で"],"よし":["よし","完了っと","これで大丈夫","きれいになった","ひと仕事した"],"かわいい…":["かわいい…","はぁ…かわいい","もふもふだ","反則級にかわいい","天使か"],"よしよし":["よしよし","いい子いい子","ここがいいの？","のど鳴ってる","ふわふわだねえ"],"来てくれたの？":["来てくれたの？","珍しいね、そっちから","私のこと好き？","いらっしゃい","待ってたよ"],"癒やされる":["癒やされる","疲れが飛んだ","もう仕事できない","最高の休憩","心が洗われる"],"Coco、おいでー":["Coco、おいでー","Coco〜","ここ空いてるよ","おやつはないけど来て","ねえねえ、Coco"],"つれないなあ":["つれないなあ","また振られた","その背中も好き","今日はそういう気分か","猫だもんね"],"聞こえてるよね？":["聞こえてるよね？","耳が動いたの見たよ","無視された…","返事だけでも","知らんぷりが上手"],"あっ、キーボード！":["あっ、キーボード！","待って、そこは！","保存してないのに！","押さないで〜","また乗ったの？"],"コップ！":["コップ！","ああっ、落ちた！","待って待って！","それ私の！","Coco〜！"],"わざとでしょ？":["わざとでしょ？","見てたよ、今の","目が合ったよね","反省してないな","狙ってた顔だ"],"はいはい、ごはんね":["はいはい、ごはんね","分かった分かった","お腹すいたの？","今あげるから鳴かないで","今日は何味がいい？"],"今週の予定を確認します":["今週の予定を確認します","今週の動きを共有します","まず予定の確認から","順番に近況をお願いします","短く打ち合わせします"],"問題ありません":["問題ありません","予定どおりです","こちらは順調に進んでいます","特に変更はありません","少し遅れていますが想定内です"],"共有したいことはありますか":["共有したいことはありますか","気になることがあればどうぞ","困っていることは？","他に何かありますか","先に言っておきたいことは？"],"来客が一件あります":["来客が一件あります","午後に打ち合わせが入りました","締め切りが近い件があります","問い合わせが増えています","担当を代わってほしい件が"],"対応の担当を決めましょう":["対応の担当を決めましょう","誰が持つか決めましょう","分担を相談したいです","手の空く人はいますか","いつまでにやるか決めましょう"],"私が持ちます":["私が持ちます","こちらで引き受けます","任せてください","今週中にやります","相談しながら進めます"],"では以上で":["では以上で","それでは解散で","また来週","続きはチャットで","時間なのでここまで"],"おつかれさまです":["おつかれさまです","ありがとうございました","引き続きお願いします","では持ち場に戻ります"],"お時間ありがとうございます":["お時間ありがとうございます","本日はお招きありがとうございます","お忙しい中すみません","貴重な機会をいただきました"],"まず今の課題を聞かせてください":["まず今の課題を聞かせてください","今いちばんお困りのことは何ですか","現状の運用を教えてください","どこに時間がかかっていますか","理想の状態をお聞かせください"],"予約の取りこぼしが気になっていて":["予約の取りこぼしが気になっていて","電話対応に追われていまして","無断キャンセルが減らなくて","店舗ごとに管理がばらばらで","月末の集計が大変なんです"],"どのくらいの頻度ですか？":["どのくらいの頻度ですか？","件数はどれくらいでしょう","いつ頃から起きていますか","どの時間帯が多いですか","影響はどのくらいですか"],"週に何件かあります":["週に何件かあります","多い日は10件ほどです","繁忙期は毎日です","数えきれていないのが実情で","ここ半年で増えました"],"資料をまとめてお送りします":["資料をまとめてお送りします","他社の事例をお持ちします","試せる環境をご用意します","見積もりを来週お出しします","解決の案を2つ整理します"],"どんな場面で困っていますか？":["どんな場面で困っていますか？","具体的に教えてもらえますか","誰が一番困っていますか","今はどうしのいでいますか","一番多いのはどんな時ですか"],"導入先から当日の変更の相談が多いです":["導入先から当日の変更の相談が多いです","直前の変更に対応できないと言われます","キャンセル待ちの要望が続いています","二重予約の指摘がありました"],"電話が集中する時間があるそうで":["電話が集中する時間があるそうで","昼休みの前後に偏るそうです","手が足りない時間帯があるとのことです","受付の人が画面を見られない時があるそうです"],"その時間の流れを教えてください":["その時間の流れを教えてください","一日の動きを聞かせてください","その時どの画面を使いますか","何分くらいで終えたいですか"],"昼の前後が特に多いです":["昼の前後が特に多いです","朝一番に集中します","夕方がピークです","週末の前が多いです"],"バックログに入れて検討します":["バックログに入れて検討します","次の計画で順番を考えます","小さく試せる形を探します","チームと相談して返します","影響を見てからお答えします"],"ログインの問い合わせが続いています":["ログインの問い合わせが続いています","パスワードの相談が増えています","確認メールが届かないと言われます","登録でつまずく方が多いです"],"件数と内容を見せてもらえますか":["件数と内容を見せてもらえますか","実際の問い合わせ文を読みたいです","どの画面で止まっていますか","直近1週間分をください"],"再設定のやり方が多いです":["再設定のやり方が多いです","ボタンの場所が分からないそうです","期限切れの案内が伝わっていません","入力の条件が分かりにくいようです"],"画面の案内を見直す案があります":["画面の案内を見直す案があります","文言を直すだけでも効きそうです","手順を1つ減らせないか考えます","エラーの表示を親切にします"],"案ができたら見せてください":["案ができたら見せてください","試作ができたら呼んでください","先に画面の絵が見たいです","文面は一緒に直しましょう"],"次の打ち合わせで持ってきます":["次の打ち合わせで持ってきます","来週までに用意します","今週中に共有します","レビューでお見せします"],"月末の出力で相談です":["月末の出力で相談です","締めの作業で困っています","帳票の形を相談させてください","集計の数字が合わないことがあります"],"どの項目が必要ですか？":["どの項目が必要ですか？","今は手でどう直していますか","誰がその帳票を見ますか","締め日はいつですか"],"契約先ごとの合計がほしいです":["契約先ごとの合計がほしいです","税の内訳を分けたいです","日付順に並べたいです","取り消し分も載せてほしいです"],"今の帳票との違いを確認します":["今の帳票との違いを確認します","見本を作って比べます","出力の条件を整理します","影響する画面を調べます"],"締め日までに分かると助かります":["締め日までに分かると助かります","25日までにお願いできますか","経営会議の前に欲しいです","急ぎではありませんが今月中に"],"優先順位を整理して返します":["優先順位を整理して返します","他の要望と並べて判断します","いつ出せるか明日お返事します","まず手作業を減らす案を出します"]};
+const lastSaid = {};
+function vary(text) {
+  const list = VARIANTS[text];
+  if (!list) return text;
+  const recent = (lastSaid[text] = lastSaid[text] || []);
+  const choice = any(list.filter(x => !recent.includes(x)));
+  recent.push(choice);
+  while (recent.length > Math.min(4, list.length - 1)) recent.shift();
+  return choice;
+}
+const speak = (who, text) => { text = vary(text); who.say = { text, t: Math.max(1.5, text.length * 0.1), alert: false, mood: true }; };
+/* w walks over to the other and they exchange two lines each */
+/* a chat keeps to one topic, may drift to a second one, and ends with a goodbye */
+const FOLLOWS = [['いつから？', '去年くらいからかな'], ['きっかけは？', '友達の影響なんだ'], ['どこがいいの？', 'ひとことでは言えないなあ'], ['どのくらいの頻度で？', '週に一度は考える'],
+  ['おすすめは？', 'まずは王道からだね'], ['一人で楽しむ派？', '誰かと一緒がいいな'], ['お金かかる？', '意外とかからないよ'], ['難しくない？', '慣れれば平気だよ'],
+  ['最近どうだった？', 'それがね、最高だった'], ['家族も好き？', '妹のほうが詳しい'], ['苦手な人もいない？', 'いるけど、食わず嫌いかも'], ['どこで知ったの？', '帰り道でたまたま']];
+const WANTS = ['自分もやってみようかな', 'それは知らなかった', '今度教えてよ', 'いい話を聞いた', '意外な一面だね', 'ちょっと興味わいた', '週末に試してみる', '写真ある？'];
+const SURES = ['ぜひぜひ', 'いつでもどうぞ', 'お安い御用', 'ハマると沼だよ', '今度持ってくるね', '一緒に行こう', 'ほどほどにね', 'あとで送るよ'];
+const BYES = [['じゃあ、また', 'はーい'], ['そろそろ戻るね', 'おつかれ'], ['続きは後で', '楽しみにしてる'], ['話せてよかった', 'こちらこそ']];
+function chatScript() {
+  const lines = [], say2 = (a, b) => lines.push([true, a], [false, b]);
+  const about = topic => {
+    say2(askAbout(topic), replyAbout(topic));
+    const first = Math.floor(Math.random() * FOLLOWS.length), second = (first + 1 + Math.floor(Math.random() * (FOLLOWS.length - 1))) % FOLLOWS.length;
+    say2(...FOLLOWS[first]);
+    if (Math.random() < 0.6) say2(...FOLLOWS[second]);
+    say2(`${any(REACTS)}、${any(WANTS)}`, any(SURES));
+  };
+  about(any(TOPIC_WORDS));
+  if (Math.random() < 0.4) { const next = any(TOPIC_WORDS); say2(`話変わるけど、${next}は？`, replyAbout(next)); say2(`${any(REACTS)}、${next}もいいね`, any(SURES)); }
+  say2(...any(BYES));
+  return lines;
+}
+/* the two take turns; it stops at once if the partner is called away */
+function rally(w, other, token, script) {
+  let i = 0, t = 0;
+  return (o, dt) => {
+    if (other.chat !== token) return true;
+    if ((t -= dt) > 0) return false;
+    if (i >= script.length) return true;
+    const [mine, line] = script[i++], who = mine ? w : other, text = i === 1 && other.name ? `${other.name}、${line}` : line;
+    (mine ? other : w).say = null;
+    speak(who, text); who.say.talk = true; who.say.t = Math.max(1.5, text.length * 0.1);
+    t = Math.max(1.3, text.length * 0.09);
+    S.longestRally = Math.max(S.longestRally || 0, i);
+    return false;
+  };
+}
+/* w walks over to the other and they talk */
+function talkSteps(w, other, mine, theirs) {
+  if (!other) return null;
+  const script = mine ? mine.flatMap((line, i) => [[true, line], [false, theirs[i]]]).filter(([, text]) => text) : chatScript();
+  const hold = 6 + script.length * 1.8, token = {};
+  other.busyUntil = S.clock + hold; other.steps = [wait(hold)]; other.moving = false; other.mode = null; other.chat = token;
+  let spoken;
+  return [walk(other.x - 0.75, other.y + 0.15), act(() => { w.away = false; w.flip = false; w.sit = false; other.away = false; other.flip = true; w.mode = 'chat'; w.chat = token; }),
+    (o, dt) => (spoken = spoken || rally(w, other, token, script))(o, dt), wait(1.2),
+    act(() => { w.mode = null; w.chat = null; if (other.chat === token) { other.chat = null; other.busyUntil = 0; other.steps = []; } })];
+}
+const freeOne = (list, from) => {
+  list = list.filter(o => !o.hidden && o.mode !== 'phone');
+  for (let k = 0; k < list.length; k++) { const o = list[(from * 3 + k + Math.floor(S.clock)) % list.length]; if (!(o.busyUntil > S.clock) && !o.moving) return o; }
+  return null;
+};
+const toHolder = w => { const T = TOPICS[w.team]; return talkSteps(w, freeOne(T.who.map(i => holders[i]), w.turn || 0), T.ask, T.reply); };
+const toPO = w => { const others = [me, pos[1], pos[2]].filter(p => p !== w && p.context === 'free' && !p.moving && !p.hidden && p.mode !== 'nap'); const o = others[w.turn % (others.length || 1)];
+  if (!o) return null; o.steps = [wait(9)];
+  return [...talkSteps(w, { ...o, steps: [], busyUntil: 0 }, [], []).slice(0, 1), act(() => speak(w, '順番を相談させて')), wait(1.6), act(() => speak(o, 'いいですよ')), wait(1.6), act(() => speak(w, 'ではそれで')), wait(1.4)]; };
+const atDesk = w => [walk(...seatPO(w.team)), sitDown('type'), doing('席で仕事'), wait(1), act(() => speak(w, mutter(w))), wait(2)];
+const onPhone = w => [walk(...seatPO(w.team)), sitDown('phone'), doing('電話中'), act(() => speak(w, 'もしもし')), wait(1.8), act(() => speak(w, '確認します')), wait(1.8), act(x => { x.mode = null; })];
+function toMate(w) {
+  const free = workers.filter(o => teamOf(o.i) === w.team && !o.item && !o.hidden && o.mode !== 'nap');
+  if (!free.length) return null;
+  const mate = free[w.turn % free.length];
+  mate.steps = [wait(10), act(leave)]; leave(mate); mate.sit = false; mate.moving = false;
+  return talkSteps(w, mate, null, null);
+}
+const napPO = w => { const lie = lieDown(w); return lie && [...lie, act(() => speak(w, 'Zzz')), wait(4), act(() => speak(w, 'zz…')), wait(4), act(o => { o.mode = null; o.bedN = undefined; })]; };
+const PO_DAY = [toHolder, toPO, atDesk, w => (morning() ? null : napPO(w)), w => (w === me || morning() ? null : goOut(w, ...any(OUTINGS), 10)), w => (w === me ? null : doChore(w)), toHolder, toMate, onPhone, toHolder];
+const toClient = w => (canVisit() ? visitClient(w, any(PO_ERRANDS)) : null);
+PO_DAY.splice(5, 0, w => (w === me || morning() ? null : relax(w)));
+for (const at of [0, 2, 4, 6, 8, 10, 12]) PO_DAY.splice(at, 0, toClient);
+
+function contextOf(p) {
+  if (p === me ? S.asks.length : S.asks.some(a => a.it.team === p.team)) return 'ask';
+  if (['gather', 'review'].includes(S.phase)) return 'review';
+  return ['prep', 'demo', 'retro', 'end'].includes(S.phase) ? S.phase : 'free';
+}
+function poPlan(p, context) {
+  if (context === 'ask') {
+    if (p === me) return [walk(...mySeat()), sitDown(null), doing('相談を聞いている'), act(() => speak(me, 'どうしました？')), wait(30)];
+    return [wait(0.8), walk(mySeat()[0] + 1.6 + p.team * 0.5, mySeat()[1] + 0.9), act(w => { w.away = true; w.flip = true; w.sit = false; }), doing('PO どうしで相談中'),
+      act(() => speak(p, 'A の PO、相談です')), wait(2), act(() => speak(me, 'どれどれ')), wait(30)];
+  }
+  if (context === 'review') return [walk(R.table.x + R.table.w + 0.6 + p.team * 0.5, R.table.y + 0.2 + p.team * 0.6), act(w => { w.away = true; w.flip = true; w.sit = false; w.mode = null; }), doing('レビュー中'), wait(2), act(() => speak(p, ['なるほど', '👏', 'ここは？'][p.turn++ % 3])), wait(2.5)];
+  if (context === 'retro') return [walk(boardX(p.team) + 3.2, 1.6), act(w => { w.away = true; w.sit = false; w.mode = 'chat'; }), doing('振り返り中'), wait(2), act(() => speak(p, ['次はどうする？', 'ふむ'][p.turn++ % 2])), wait(2)];
+  if (context === 'prep') return [walk(R.table.x - 0.3 - p.team * 0.45, R.table.y - 0.4 + p.team * 0.55), act(w => { w.away = false; w.sit = false; w.mode = 'chat'; w.doing = 'PO どうしで説明の相談'; }), wait(0.5 + p.team), act(() => speak(p, ['何を見せようか', 'うちは後で', '時間配分は？'][p.team])), wait(2.4), act(() => speak(p, ['では、その順で', '了解', 'いいですね'][p.team])), wait(30)];
+  if (context === 'demo') {
+    if (p === me) return explainSteps();
+    return [walk(R.table.x - 0.2 - p.team * 0.55, R.table.y - 0.6 + p.team * 0.65), act(w => { w.away = false; w.flip = false; w.sit = false; w.mode = null; w.doing = '説明会に出ている'; }), wait(99)];
+  }
+  if (context === 'end') return [act(() => speak(p, 'おつかれさま！')), act(w => { w.cheer = 2; }), wait(6)];
+  for (let k = 0; k < PO_DAY.length; k++) { const plan = PO_DAY[p.turn++ % PO_DAY.length](p); if (plan) return plan; }
+  return atDesk(p);
+}
+/* mostly their own work; now and then a call, a colleague, a visitor from outside, or an errand */
+/* ---------- a stakeholder's day: mostly their own business, small talk once at most ---------- */
+const HOLDER_DAY = ['task', 'upstairs', 'phone', 'deal', 'upstairs', 'task', 'pomeet', 'upstairs', 'meeting', 'task', 'upstairs', 'sales', 'chat', 'pomeet', 'upstairs', 'coffee', 'upstairs', 'task', 'holiday', 'upstairs', 'chore'];
+for (const at of [2, 5, 9, 13, 17, 21]) HOLDER_DAY.splice(at, 0, 'client');
+const lift = () => [0.55, R.Wy + 0.8];
+const UP_ERRANDS = ['3階の経営会議に出ます', '3階の打ち合わせへ', '本部に報告してきます', '研修室に行ってきます', '決裁をもらってきます'];
+/* what each job does at the desk: [what it is, how it looks, something said] */
+const JOBS = {
+  事業責任者: [['事業計画の資料づくり', 'type', '来期の柱を3つに絞ろう'], ['予算の確認', 'read', '予算の内訳を確認しよう'], ['決裁', 'read', 'この申請、根拠を確認したい']],
+  営業: [['提案書づくり', 'type', '提案書の構成を直そう'], ['見積書づくり', 'type', '見積もりの条件を確認'], ['訪問の準備', 'read', '前回の議事録を読み返そう']],
+  マーケ: [['記事づくり', 'type', '導入事例の見出しを考えよう'], ['広告の効果分析', 'read', '申し込みの経路を比べよう'], ['セミナーの準備', 'type', '案内の文面を整えよう']],
+  サクセス: [['利用状況の確認', 'read', '使われていない機能があるな'], ['導入手順の作成', 'type', '最初の一週間の案内を作ろう'], ['定例会の資料', 'type', '前回の宿題をまとめよう']],
+  サポート: [['問い合わせへの返信', 'type', '返信の文面を整えよう'], ['FAQの更新', 'type', 'よくある質問を足そう'], ['対応記録の入力', 'type', '対応の経緯を残そう']],
+  人事: [['応募書類の確認', 'read', '面接の日程を調整しよう'], ['研修の計画', 'type', '新人研修の順番を決めよう'], ['勤怠の確認', 'read', '残業が出ていないか見よう']],
+  経理: [['請求書の処理', 'read', '請求書の金額を突き合わせ'], ['経費の精算', 'type', '領収書がそろっているか確認'], ['入金の確認', 'read', '未入金を洗い出そう']],
+  法務: [['契約書の確認', 'read', 'この条項は直してもらおう'], ['利用規約の見直し', 'type', '改定の案を書こう'], ['社内からの相談対応', 'phone', '契約の件、確認します']],
+  運用: [['アカウントの管理', 'type', '退職者の権限を外そう'], ['端末の準備', 'type', '新しいPCの設定をしよう'], ['セキュリティの確認', 'read', '更新が漏れた端末はないかな']],
+};
+const CALLS = {
+  事業責任者: ['方針の件でご相談です', '数字は後ほど送ります'], 営業: ['先日のご提案はいかがでしたか', '来週お伺いします'], マーケ: ['掲載の件で確認です', '原稿をお送りします'],
+  サクセス: ['ご利用の状況はいかがですか', '次の定例でご説明します'], サポート: ['ご不便をおかけしています', '調べて折り返します'], 人事: ['面接の日程の件です', '候補日をお送りします'],
+  経理: ['請求書の件で確認です', '今月中にお願いします'], 法務: ['契約の文面の件です', '修正案をお送りします'], 運用: ['アカウントの件で確認です', '設定して連絡します'],
+};
+/* the company (made up): which department, what the person is, what the department does, desk colour */
+const ORG = {
+  事業責任者: { name: '経営企画部', title: '部長', duty: '事業の方針と予算を決め、投資の優先順位を付ける', color: '#8c7bb0', team: 'C の PO と相談' },
+  営業: { name: '営業部', title: '法人営業', duty: '自社サービスの提案、見積もり、商談、受注', color: '#d98a4a', team: 'A の PO と相談' },
+  マーケ: { name: 'マーケティング部', title: 'マーケター', duty: '見込み客を集める広告、記事、セミナー、効果の分析', color: '#d06aa0', team: 'B の PO と相談' },
+  サクセス: { name: 'カスタマーサクセス部', title: 'サクセス担当', duty: '導入の支援、使いこなしの提案、解約の防止', color: '#6fae6a', team: 'A の PO と相談' },
+  サポート: { name: 'カスタマーサポート部', title: 'サポート担当', duty: '利用者の問い合わせに答え、よくある質問を整える', color: '#4a9fb0', team: 'B の PO と相談' },
+  人事: { name: '人事部', title: '人事担当', duty: '採用、研修、評価制度、働き方の管理', color: '#8fa05a', team: 'C の PO と相談' },
+  経理: { name: '経理部', title: '経理担当', duty: '請求、経費の精算、入金の確認、月次の締め', color: '#c9b14a', team: 'C の PO と相談' },
+  法務: { name: '法務部', title: '法務担当', duty: '契約書と利用規約の確認、個人情報の扱いの相談', color: '#b0606f', team: 'C の PO と相談' },
+  運用: { name: '情報システム部', title: '社内IT担当', duty: '社内の端末とアカウント、社内システム、情報セキュリティ', color: '#6b7f9e', team: 'B の PO と相談' },
+};
+const deptOf = h => ORG[h.role];
+function renderOrg() {
+  const line = (head, text) => { const d = el('div', 'card'); d.append(el('b', '', head), el('small', '', text)); return d; };
+  $('org').replaceChildren(
+    line('開発部（3チーム）', 'A 予約・B 会員・C 管理の機能を作る'),
+    line('プロダクト企画部（PO 3人）', `何をどの順で作るかを決める: ${pos.map(p => p.name).join('、')}`),
+    ...Object.entries(ORG).map(([role, d]) => line(`${d.name}（${holders.filter(h => h.role === role).map(h => h.name).join('、')}）`, `${d.duty}。${d.team}`)));
+}
+/* why each department goes to a client */
+const CLIENT_ERRANDS = {
+  事業責任者: ['お客様へご挨拶に行きます', '提携先と打ち合わせです'], 営業: ['提案に伺います', 'ご契約の相談に行きます'], マーケ: ['導入事例の取材に行きます', 'お客様の声を撮影してきます'],
+  サクセス: ['導入の支援に伺います', '定例会に行ってきます'], サポート: ['訪問サポートに行きます', '使い方の説明に伺います'], 人事: ['会社説明会に行きます', '学校へ挨拶に伺います'],
+  経理: ['請求の件で伺います', '支払い条件の相談に行きます'], 法務: ['契約締結に立ち会います', '規約の説明に伺います'], 運用: ['委託先の監査に行きます', 'お客様のセキュリティ確認に伺います'],
+};
+const PO_ERRANDS = ['お客様の業務を見せてもらいます', '要望を直接聞いてきます', '試作品を見てもらいに行きます', '導入先を訪問します'];
+const canVisit = () => !morning() && S.min < CLOSE - 90;
+const visitClient = (w, bye) => goOut(w, '客先訪問', bye, '客先から戻りました', 38 + Math.random() * 24);
+const atClient = () => everyone().filter(o => o.gone && o.doing === '客先訪問').length;
+const DEAL = ['お時間ありがとうございます', 'まず今の課題を聞かせてください', '予約の取りこぼしが気になっていて', 'どのくらいの頻度ですか？', '週に何件かあります', '資料をまとめてお送りします', 'よろしくお願いします', 'こちらこそ'];
+const PO_MEETINGS = [
+  ['導入先から当日の変更の相談が多いです', 'どんな場面で困っていますか？', '電話が集中する時間があるそうで', 'その時間の流れを教えてください', '昼の前後が特に多いです', 'バックログに入れて検討します'],
+  ['ログインの問い合わせが続いています', '件数と内容を見せてもらえますか', '再設定のやり方が多いです', '画面の案内を見直す案があります', '案ができたら見せてください', '次の打ち合わせで持ってきます'],
+  ['月末の出力で相談です', 'どの項目が必要ですか？', '契約先ごとの合計がほしいです', '今の帳票との違いを確認します', '締め日までに分かると助かります', '優先順位を整理して返します'],
+];
+const DEPT_MEETING = ['今週の予定を確認します', '問題ありません', '共有したいことはありますか', '来客が一件あります', '対応の担当を決めましょう', '私が持ちます', 'では以上で', 'おつかれさまです'];
+const script = lines => lines.map((text, i) => [i % 2 === 0, text]);
+const casualOk = w => !holders.includes(w) || w.chatDay !== S.day;
+const markCasual = w => { if (holders.includes(w)) { w.chatDay = S.day; S.casual.push(`${w.name}:${S.day}`); } };
+const toSeat = h => [walk(...homeOf(h.i)), act(w => { w.sit = true; w.away = false; w.flip = false; w.mode = null; })];
+/* two people settle somewhere and talk business */
+function business(h, other, lines, spots, label) {
+  const token = {}, hold = 8 + lines.length * 2.2;
+  leave(other);
+  other.steps = [walk(...spots[1]), act(o => { o.away = true; o.flip = true; o.sit = false; }), wait(hold)];
+  let talk;
+  return [doing(label), walk(...spots[0]), act(w => { w.away = true; w.flip = false; w.sit = false; w.chat = token; }),
+    () => !other.moving && other.steps.length <= 1, act(() => { other.chat = token; }),
+    (o, dt) => (talk = talk || rally(h, other, token, script(lines)))(o, dt), wait(1),
+    act(w => { w.chat = null; if (other.chat === token) { other.chat = null; other.steps = []; } })];
+}
+function holderSteps(h) {
+  let kind = HOLDER_DAY[h.turn++ % HOLDER_DAY.length];
+  const t = R.table, quiet = ['work', 'plan', 'end'].includes(S.phase);
+  if (kind === 'upstairs') return [doing('3階にいる'), act(o => speak(o, any(UP_ERRANDS))), wait(0.8), walk(...lift()), act(o => { o.hidden = true; o.upstairs = true; o.say = null; }),
+    wait(55 + Math.random() * 40), act(o => { o.hidden = false; o.upstairs = false; speak(o, '戻りました'); }), ...toSeat(h)];
+  if (kind === 'holiday') return morning() ? [wait(1)] : [...goOut(h, ...any(HOLIDAYS), 14), ...toSeat(h)];
+  if (kind === 'chore') return [...doChore(h), ...toSeat(h)];
+  if (kind === 'client') {
+    if (canVisit()) return [...visitClient(h, any(CLIENT_ERRANDS[h.role])), ...toSeat(h)];
+    kind = 'task';
+  }
+  if (kind === 'sales') {
+    if (h.role === '営業' && !morning()) return [...goOut(h, '商談', 'お客様を訪問してきます', '商談から戻りました', 16), ...toSeat(h)];
+    kind = 'task';
+  }
+  if (kind === 'phone') { const [first, then] = CALLS[h.role]; return [...toSeat(h), doing('仕事の電話'), act(w => { w.mode = 'phone'; speak(w, first); }), wait(3), act(w => speak(w, then)), wait(3), act(w => { w.mode = null; })]; }
+  if (kind === 'deal') {
+    const v = visitors.find(o => o.hidden);
+    if (v && ['営業', '事業責任者', 'サクセス', '法務'].includes(h.role) && !morning()) {
+      const [x, y] = reception(v.i), token = {};
+      let talk;
+      Object.assign(v, { hidden: false, x: R.door[0], y: R.door[1], say: null, steps: [walk(x, y), act(w => { w.away = false; w.flip = false; }), wait(40)] });
+      happened(`商談：${h.name}にお客様`);
+      return [doing('社外の方と商談'), walk(x + 1.0, y - 0.2), act(w => { w.away = false; w.flip = true; w.sit = false; w.chat = token; }), () => v.steps.length <= 1, act(() => { v.chat = token; }),
+        (o, dt) => (talk = talk || rally(v, h, token, script(DEAL)))(o, dt), wait(1),
+        act(w => { w.chat = null; v.chat = null; v.say = null; v.steps = [walk(R.door[0], R.door[1]), act(o => { o.hidden = true; })]; }), ...toSeat(h)];
+    }
+    kind = 'task';
+  }
+  if (kind === 'pomeet') {
+    const team = TOPICS.findIndex(T => T.who.includes(h.i)), p = [me, pos[1], pos[2]][team];
+    if (quiet && p && !p.standup && p.context === 'free' && !p.hidden && !p.leaving && !p.chat && p.mode !== 'nap') {
+      happened(`打ち合わせ：${h.name}と${p.name}（${TEAMS[team].key}のPO）`);
+      return [...business(h, p, PO_MEETINGS[team], [[t.x + 0.4, t.y + 1.6], [t.x + 1.7, t.y + 1.6]], 'PO と打ち合わせ'), ...toSeat(h)];
+    }
+    kind = 'task';
+  }
+  if (kind === 'meeting') {
+    const other = freeOne(holders.filter(o => o !== h && !o.upstairs && !o.chat), h.i);
+    if (other) return [...business(h, other, DEPT_MEETING, [[R.sx + 3.4, R.sy + 0.9], [R.sx + 4.5, R.sy + 0.9]], '部内の打ち合わせ'), ...toSeat(h)];
+    kind = 'task';
+  }
+  if (kind === 'chat') {
+    // small talk: once a day at most, for both of them
+    const other = casualOk(h) && freeOne(holders.filter(o => o !== h && casualOk(o) && !o.upstairs && !o.chat), h.i);
+    if (other) { const plan = talkSteps(h, other, null, null); if (plan) { markCasual(h); markCasual(other); return [doing('雑談'), ...plan, ...toSeat(h)]; } }
+    kind = 'task';
+  }
+  if (kind === 'coffee') { const seat = cafe(h, 'coffee', 6); if (seat) return [doing('休憩'), ...seat, ...toSeat(h)]; }
+  const [label, look, words] = any(JOBS[h.role]);
+  return [...toSeat(h), doing(label), act(w => { w.mode = look === 'type' ? null : look; if (Math.random() < 0.6) speak(w, Math.random() < 0.3 ? words : workMutter(w)); }), wait(7 + (h.i % 4)), act(w => { w.mode = null; })];
+}
+/* everyone drops what they are doing to come and listen */
+function gather(h) { h.bus = null; h.upstairs = false; h.leaving = false; h.hidden = false; h.cup = false; h.mode = null; h.sit = false; }
+function myLife(dt) {
+  for (const p of [me, ...pos.slice(1)]) {
+    const context = contextOf(p);
+    if (context !== p.context && !(p.leaving && context === 'free')) {
+      p.context = context; p.steps = []; leave(p); if (!(p.say && p.say.mine)) p.say = null;
+    }
+    if (!p.steps.length && !p.leaving && !p.party && !p.standup) p.steps = poPlan(p, context);
+  }
+  if (S.phase !== 'demo') for (const h of holders) if (!h.steps.length && !h.leaving) h.steps = holderSteps(h);
+  for (const w of [me, ...pos.slice(1), ...holders, ...visitors]) {
+    if (w.say && (w.say.t -= dt) <= 0) w.say = null;
+    if (w.cheer > 0) w.cheer -= dt;
+    if (w.steps.length && w.steps[0](w, dt)) w.steps.shift();
+  }
+}
+/* your real answers on the screen are what the avatar says */
+const iSay = text => { me.say = { text, t: 2.2, alert: false, mine: true }; };
+
+/* the morning: everyone sets out from a house in front of the office and comes in by the door */
+const houseAt = n => [2.6 + (n % 6) * 2.6, R.ROWS + 2.6];
+const WAYS = ['bus', 'home', 'bus', 'walk', 'bus'];
+const wayOf = n => WAYS[n % WAYS.length];
+const STOP_X = 16.2;
+const stopSpot = n => [16.8 + (n % 7) * 0.42, R.ROWS + 3.75 - (n % 2) * 0.25];
+const farEnd = () => [R.COLS - 0.1, R.ROWS + 2.2];
+const goHomeToWork = (w, n, delay) => {
+  const way = wayOf(n), [x, y] = way === 'bus' ? stopSpot(n) : way === 'walk' ? farEnd() : houseAt(n);
+  Object.assign(w, { x, y, hidden: true, sit: false, mode: null, cup: false, bus: null });
+  const start = way === 'bus' ? [wait(delay), act(o => { o.bus = 'ride'; o.doing = 'バスで出勤中'; }), o => !o.bus, walk(x, R.ROWS + 2.2)]
+    : [wait(delay), act(o => { o.hidden = false; o.doing = '出勤中'; })];
+  return [...start, walk(R.door[0], R.ROWS + 1.9), walk(R.door[0], R.door[1]),
+    act(o => { if (n % 3 === 0) o.say = { text: vary('おはようございます'), t: 1.4, alert: false, mood: true }; })];
+};
+
+const benchAt = n => [R.Hx + 1.6 + n * 0.8, R.ROWS + 1.9];
+const OPEN = 8 * 60 + 30, CLOSE = 18 * 60, MIN_PER_SEC = 4;
+const morning = () => S.min < 9 * 60 + 30;
+const evening = () => S.min >= CLOSE || S.min < OPEN;
+const hhmm = m => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+const everyone = () => [...workers, ...pos, ...holders];
+const goingHome = (w, n) => {
+  const way = wayOf(n), out = [wait(Math.random() * 2), act(o => { leaveDesk(o); o.doing = '退勤'; if (n % 3 === 0) speak(o, 'お先に失礼します'); }), wait(0.8),
+    walk(R.door[0], R.door[1]), walk(R.door[0], R.ROWS + 1.9)];
+  if (way === 'bus') {
+    const [x, y] = stopSpot(n);
+    return [...out, walk(x, R.ROWS + 2.2), walk(x, y), act(o => { o.bus = 'wait'; o.say = null; o.doing = 'バス待ち'; }), o => !o.bus, wait(1e9)];
+  }
+  return [...out, walk(...(way === 'walk' ? farEnd() : houseAt(n))), act(o => { o.hidden = true; o.say = null; }), wait(1e9)];
+};
+const leaveDesk = o => { o.mode = null; o.sit = false; o.cup = false; o.prop = null; o.bedN = undefined; };
+/* the clock runs; at six people go home, the night passes quickly, and in the morning they come again */
+function tickDay(dt) {
+  const before = S.min;
+  const allHome = everyone().every(o => o.hidden && o.leaving);
+  S.fast = allHome || S.min >= 22 * 60 || S.min < 7 * 60;
+  S.min += dt * (S.fast ? 240 : S.party ? 1.5 : S.standup ? 0.8 : MIN_PER_SEC);
+  if (S.min >= 24 * 60) { S.min -= 24 * 60; S.day++; }
+  if (S.min >= OPEN && S.min < CLOSE) {
+    if (S.deskDay !== S.day) shuffleDesks();
+    for (const o of everyone()) if (o.leaving) {
+      o.leaving = false; o.upstairs = false; o.say = null; o.yesterday = o.today || []; o.today = [];
+      const n = workers.includes(o) ? o.i : holders.includes(o) ? o.i : o.team + 2;
+      const home = workers.includes(o) ? seatOf(o.i) : holders.includes(o) ? homeOf(o.i) : seatPO(o.team);
+      o.steps = [...goHomeToWork(o, n, Math.random() * 6), walk(...home), act(w => { w.sit = true; w.away = false; }), wait(1)];
+    }
+    if (before < 12 * 60 && S.min >= 12 * 60) {
+      banner('お昼休み');
+      for (const w of workers) if (!w.item && !w.hidden && !['review', 'demo', 'retro', 'prep', 'gather'].includes(S.phase)) { leave(w); w.steps = breakSteps(w, 'eat'); }
+    }
+    if (before < OPEN) banner(`${S.day}日目の朝`);
+    if (S.phase === 'night' && S.standupDay === S.day) openDay();
+  } else {
+    if (S.phase !== 'night') { const early = finishedEarly(); closeDay(); if (early && S.min < 19 * 60) startParty(); }
+    if (S.party && S.min >= 19 * 60 + 30) endParty();
+    for (const o of everyone()) {
+      if (o.leaving || (S.party && o.party)) continue;
+      const out = o.gone;
+      o.leaving = true; o.gone = false; o.chat = null; o.bus = null; o.say = null;
+      if (o.upstairs) { o.upstairs = false; o.hidden = false; }
+      o.steps = out ? [act(w => { w.hidden = true; }), wait(1e9)] : goingHome(o, workers.includes(o) || holders.includes(o) ? o.i : o.team + 2);
+    }
+  }
+}
+
+
+
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) { const a = i / n * 6.28; bits.push({ x, y, dx: Math.cos(a) * (14 + i % 5 * 4), dy: Math.sin(a) * 9 - 26, t: 0, life: 0.9, color: ['#ffd93b', '#ff7ab0', '#6fe0ff', '#7dff8a'][i % 4] }); }
+}
+function confetti() {
+  for (let i = 0; i < 170; i++) bits.push({ px: (i * 61) % R.W, py: -(i * 13) % 90, vy: 40 + (i % 7) * 9, sway: i % 11, t: 0, life: 4.5, color: ['#ffd93b', '#ff7ab0', '#6fe0ff', '#7dff8a', '#ff8a3b'][i % 5] });
+}
+
+/* ---------- sprint flow ---------- */
+const current = () => S.items;
+function banner(text, quiet) {
+  const b = $('banner'); b.textContent = text; b.className = quiet ? 'quiet' : ''; b.style.display = 'none'; void b.offsetWidth; b.style.display = 'block'; S.bannerT = 1.8;
+}
+function planSprint(carried) {
+  refine();
+  S.items = [0, 1, 2].flatMap(t => pull(t, carried));
+  S.phase = 'plan';
+}
+function startSprint() {
+  S.devDone = null;
+  S.sprintEnd = S.day + 1; S.found = 0;
+  me.context = null;
+  S.phase = 'work';
+  banner(`スプリント ${S.n} 開始！`);
+  S.screen = null;
+  workers.forEach((w, i) => {
+    leave(w);
+    const inside = !w.hidden;
+    Object.assign(w, { sit: false, item: null, say: null });
+    if (!inside) { const [hx, hy] = houseAt(i); Object.assign(w, { x: hx, y: hy }); }
+    w.steps = [wait(0.1 + i * 0.18), act(() => { w.hidden = false; }), ...(inside ? [] : [walk(R.door[0], R.ROWS + 1.9), walk(R.door[0], R.door[1])]), ...(i % 3 ? [] : [say(inside ? 'やりますか' : 'おはようございます')]), walk(...seatOf(i)), act(() => { w.sit = true; w.away = false; })];
+    w.arriving = true;
+  });
+  render();
+}
+function assign() {
+  for (const w of workers) {
+    if (S.standup || w.item || w.gone || w.leaving || (w.arriving && w.steps.length) || S.min >= CLOSE - 20 || S.min < OPEN) continue;
+    w.arriving = false;
+    const it = current().find(t => t.team === teamOf(w.i) && t.state === 'todo' && !t.taken);
+    if (!it) { if (!w.steps.length) w.steps = breakSteps(w); continue; }
+    it.taken = true; leave(w); w.item = it; w.steps = jobSteps(w, it);
+  }
+}
+function startReview() {
+  S.phase = 'gather';
+  workers.forEach((w, i) => { const [x, y] = reviewSpot(i); leave(w); w.steps = [walk(x, y), act(() => { w.away = i % 2 === 1; w.flip = false; })]; });
+  S.show = -1; S.showT = 0;
+  render();
+}
+function decide(list, ok) {
+  iSay(ok ? '受け入れます！' : 'ここを直してください');
+  for (const t of list) t.verdict = ok ? 'ok' : 'redo';
+  if (current().every(t => t.verdict)) finishReview(); else render();
+}
+function finishReview() {
+  const list = current(), back = list.filter(t => t.verdict !== 'ok');
+  for (const t of list) t.state = t.verdict === 'ok' ? 'done' : 'back';
+  S.shelf.push(...list.filter(t => t.verdict === 'ok'));
+  for (const t of list.filter(x => x.verdict === 'ok')) { const gain = WORTH[t.value] || 2; S.delivered += gain; S.outcome[t.team] = Math.max(Math.round(OUTCOMES[t.team][1] * 0.3), S.outcome[t.team] - gain); }
+  S.capacity = S.capacity.map((c, t) => {
+    const mine = list.filter(x => x.team === t), done = mine.filter(x => x.verdict === 'ok').length, spilled = S.carry.some(x => x.team === t);
+    return Math.max(2, Math.min(12, spilled || done < mine.length ? done : done + 1));
+  });
+  S.nextRule = nextRule(back);
+  S.redo = back.map(t => ({ ...t, id: t.id + '直', title: t.title + '（直し）', state: 'todo', taken: false, verdict: null, fix: true, question: false, error: false, test: 'ok', bad: false, miss: false }));
+  if (back.length) banner(`未達: ${[...new Set(back.map(t => TEAMS[t.team].name))].sort().join('・')}チーム`, true);
+  else { banner('ゴール達成！'); confetti(); workers.forEach(w => { w.cheer = 3.5; }); }
+  startPrep(list.filter(t => t.verdict === 'ok'), back);
+}
+const PREP = ['どう見せる？', '順番はどうする？', '動くところから', '次に回す分も話そう', 'いいね'];
+function startPrep(done, back) {
+  S.phase = 'prep'; S.screen = null; S.sceneT = 8; S.demo = { done, back };
+  workers.forEach(w => {
+    leave(w); w.say = null;
+    const k = w.i % 5, ring = Math.floor(w.i / 5);
+    w.steps = [wait(back.length ? 0.4 : 2.2), walk(R.table.x - 0.4 + k * 0.85, R.table.y - 1.5 - ring * 0.35 + (k % 2) * 0.25),
+      act(() => { w.away = true; w.sit = false; w.mode = null; }), wait(0.3 + (w.i % 5) * 1.1), say(PREP[w.i % 5], 1.6), wait(30)];
+  });
+  render();
+}
+function startDemo() {
+  S.phase = 'demo'; me.done = false;
+  const t = R.table;
+  workers.forEach(w => {
+    leave(w); w.say = null;
+    w.steps = [walk(t.x + 2.3 + (w.i % 6) * 0.6, t.y - 0.4 - Math.floor(w.i / 6) * 0.45), act(() => { w.away = false; w.flip = true; w.sit = false; }), wait(99)];
+  });
+  banner('スプリントレビュー');
+  render();
+}
+function startRetro() {
+  if (S.voiceSprint !== S.n) { S.voiceSprint = S.n; const guests = [...holders].sort(() => Math.random() - 0.5); addVoice(guests[0]); addVoice(guests[1]); }
+  S.phase = 'retro'; S.screen = null;
+  holders.forEach(h => { if (h.upstairs || h.leaving) return; h.say = null; h.busyUntil = 0; h.steps = []; });
+  workers.forEach(w => { leave(w); w.say = null; w.steps = huddleSteps(w); });
+  render();
+}
+/* what you say to the guests comes from the sticky notes you accepted or sent back */
+function explainSteps() {
+  const { done, back } = S.demo, t = R.table;
+  const enter = (g, x) => act(() => {
+    Object.assign(g, { hidden: false, x: R.door[0], y: R.door[1], say: null });
+    g.steps = [walk(x, Math.min(R.ROWS - 0.4, t.y + 1.9)), act(w => { w.away = true; w.flip = false; })];
+  });
+  const hear = (g, text) => act(() => { g.say = { text: vary(text), t: 1.6, alert: false }; });
+  const show = item => act(() => { S.screen = item; });
+  const steps = [
+    walk(t.x - 0.4, t.y - 0.6), act(w => { w.away = false; w.flip = false; w.sit = false; w.mode = 'show'; w.doing = '説明会で説明中'; }),
+    act(() => visitors.forEach(v => { if (!v.hidden) { v.say = null; v.steps = [walk(R.door[0], R.door[1]), act(w => { w.hidden = true; })]; } })),
+    act(() => holders.forEach((h, i) => { gather(h); h.say = null; h.busyUntil = 0; h.steps = [walk(t.x - 1.2 + (i % 5) * 0.95 + Math.floor(i / 5) * 0.4, t.y + 1.7 + Math.floor(i / 5) * 0.75), act(w => { w.away = true; w.flip = false; })]; })),
+    () => holders.every(h => !h.steps.length),
+    say('お集まりありがとうございます', 2), wait(2.2),
+  ];
+  if (!done.length) steps.push(say('今回はお見せできる成果がありません', 2.4), wait(2.6));
+  const first = TEAMS.map((_, i) => done.find(x => x.team === i)).filter(Boolean);
+  first.forEach((item, i) => steps.push(
+    show(item), act(() => { pos[item.team].say = { text: `${TEAMS[item.team].name}チームは${item.title}です${item.test === 'ok' ? '' : item.type === '調査' ? '（調査の報告）' : '（テストは未確認）'}`, t: 2.4, alert: false }; }), wait(2),
+    hear(i % 2 ? client : guest, ['なるほど', '見せてください', 'ふむふむ'][i % 3]), wait(1.4),
+  ));
+  if (done.length > first.length) steps.push(say(`ほかに ${done.length - first.length} 件あります`, 2), wait(2.2));
+  if (back.length) steps.push(show(back[0]), say(back.length > 1 ? `${back[0].title}など ${back.length} 件は次回に回します` : `${back[0].title}は次回に回します`, 2.6), wait(2.8));
+  steps.push(
+    say('ご意見はありますか？', 2), wait(1.8), hear(client, 'ありがとうございます'), wait(1.6), say('以上です', 1.6),
+    act(w => { w.mode = null; w.cheer = 1; for (const o of workers) o.cheer = 1; }), wait(1.8),
+    act(w => { w.done = true; }), wait(99),
+  );
+  return steps;
+}
+function retro(stick) {
+  iSay(stick ? '壁に貼ろう' : '今回はなしで');
+  if (stick && S.nextRule) { S.rules.push(S.nextRule); if (S.rules.length > 5) S.rules.shift(); }
+  S.nextRule = null;
+  if (AUTO || S.n < 3) {
+    S.n++; const carried = [...(S.redo || []), ...S.carry]; S.redo = []; S.carry = []; planSprint(carried);
+    workers.forEach(w => { leave(w); w.say = null; w.steps = []; });
+  } else { S.phase = 'end'; workers.forEach(w => { leave(w); w.steps = []; }); }
+  render();
+}
+function answer(text) {
+  const a = S.asks.shift();
+  S.log = `${a.it.id} への回答: ${text}`;
+  iSay(`「${text}」でお願いします`);
+  if (a.it.team) pos[a.it.team].say = { text: '決まりました。伝えます', t: 2.4, alert: false, mine: true };
+  a.w.say = null;
+  a.it.answered = true;
+  render();
+}
+function addItem() {
+  if (!['plan', 'work'].includes(S.phase)) return;
+  S.items.push(makeItem(S.serial++, AMOUNT));
+  S.added = 2; render();
+}
+
+/* ---------- autopilot: the team runs the sprints itself and writes down every decision ---------- */
+let AUTO = !q.get('shot') || ['auto', 'day2', 'evening', 'rally', 'floor', 'bus', 'commute-bus', 'holders', 'curfew', 'client', 'mutter', 'social', 'party-shot', 'refresh', 'free', 'moved', 'yard', 'cat', 'standup', 'standup-shot', 'vary', 'value', 'value-shot', 'speed'].includes(q.get('shot'));
+const AUTO_WAIT = { ask: 12, plan: 5, review: 5, retro: 7 };
+const note = text => { S.journal.unshift(`S${S.n} ${text}`); S.journal.length = Math.min(S.journal.length, 40); };
+function autopilot(dt) {
+  if (!AUTO) return;
+  const key = S.asks.length ? 'ask' : S.phase;
+  if (!(key in AUTO_WAIT)) { S.autoKey = key; return; }
+  if (key !== S.autoKey) { S.autoKey = key; S.autoT = key === 'plan' && S.n === 1 ? 9 : AUTO_WAIT[key]; }
+  if (key === 'plan' && (S.min < 9 * 60 || S.min > CLOSE - 90)) return;
+  if (key === 'plan' && S.standupDay !== S.day) return;
+  if ((S.autoT -= dt) > 0) return;
+  if (key === 'ask') {
+    const { it } = S.asks[0];
+    note(`${it.id} 相談: 返事がないので仮に「${it.opts[0]}」（あとで確認）`);
+    answer(it.opts[0]); S.autoKey = null;
+  } else if (key === 'plan') {
+    note(`開始（${current().length}件）`);
+    startSprint();
+  } else if (key === 'review') {
+    const t = current().find(x => !x.verdict);
+    if (!t) return;
+    const ok = (t.test === 'ok' || t.type === '調査') && !t.miss;
+    note(`${t.id} ${ok ? '受け入れ' : '差し戻し'}: ${t.miss ? '受け入れ条件が一部未達' : testLabel(t)}`);
+    S.autoT = 0.7;
+    decide([t], ok);
+  } else {
+    note(S.nextRule ? `振り返り: 「${S.nextRule}」を追加` : '振り返り: 札の追加なし');
+    retro(!!S.nextRule);
+  }
+}
+
+const happened = text => { S.events.unshift(text); S.events.length = Math.min(S.events.length, 12); S.seen.add(text.split('：')[0]); renderEvents(); };
+function renderEvents() {
+  $('events').replaceChildren(...(S.events.length ? S.events.slice(0, 5).map(t => { const n = el('small', '', t); n.style.display = 'block'; return n; }) : [el('small', '', 'まだありません')]));
+}
+const nameOfPerson = w => holders.includes(w) ? w.name : `${w.name}（${workers.includes(w) ? `${TEAMS[teamOf(w.i)].key}の開発者` : holders.includes(w) ? '社員' : `${TEAMS[w.team].key}のPO`}）`;
+/* leaving the office and coming back. Only when the own team has nothing waiting, one per team */
+const canLeave = w => !current().some(t => t.team === teamOf(w.i) && t.state === 'todo') && !workers.some(o => o.gone && teamOf(o.i) === teamOf(w.i));
+function goOut(w, kind, bye, hello, sec) {
+  return [act(o => did(o, ['out', kind])), act(o => { o.say = { text: bye, t: 2, alert: false, mood: true }; happened(`${kind}：${nameOfPerson(o)}「${bye}」`); }), wait(1.2),
+    walk(R.door[0], R.door[1]), walk(R.door[0], R.ROWS + 1.9), walk(...farEnd()), act(o => { o.hidden = true; o.gone = true; o.say = null; o.doing = kind; }), wait(sec),
+    act(o => { o.hidden = false; o.gone = false; }), walk(R.door[0], R.ROWS + 1.9), walk(R.door[0], R.door[1]), act(o => { speak(o, hello); if (kind === '客先訪問' && Math.random() < 0.3) addVoice(o); }), wait(1)];
+}
+const OUTINGS = [['社外イベント', '勉強会に行ってきます', 'いい話を聞けました'], ['社外イベント', '展示会を見てきます', 'ただいま戻りました'],
+  ['コミュニティ活動', '地域の技術コミュニティへ', '知り合いが増えた'], ['コミュニティ活動', '清掃ボランティアに行きます', 'すっきりした']];
+const HOLIDAYS = [['休暇', '午後休をいただきます', 'お休みありがとうございました'], ['休暇', '通院のため抜けます', '戻りました'], ['休暇', '役所に行ってきます', '手続きできました']];
+const CHORES = [
+  ['ゴミ出し', 'bag', () => [R.door[0] + 3.5, R.ROWS + 1.1]],
+  ['掃除', 'broom', () => [3 + Math.random() * 12, R.Wy + 0.8]],
+  ['水やり', 'can', () => [0.9, R.ROWS - 0.9]],
+  ['コーヒー豆の補充', 'bag', () => [R.coffee[0], R.coffee[1] + 0.5]],
+  ['コピー取り', 'paper', () => [R.COLS - 1.3, R.Wy + 0.9]],
+  ['備品の片づけ', 'box', () => [1.4, 5.2]],
+];
+function doChore(w) {
+  const [name, prop, spot] = any(CHORES), [x, y] = spot();
+  return [act(o => { did(o, ['chore', name]); o.prop = prop; o.doing = name; speak(o, `${name}してきます`); happened(`雑用：${nameOfPerson(o)}が${name}`); }), walk(x, y), wait(2.5), act(o => speak(o, 'よし')), wait(1.2), act(leave)];
+}
+/* things that involve several people, now and then */
+function officeEvent() {
+  const free = workers.filter(w => !w.item && !w.hidden && w.mode !== 'nap');
+  const kind = any(['study', 'delivery', 'sweets', 'rain', 'birthday']);
+  if (kind === 'study' && S.phase === 'work' && free.length >= 3) {
+    const t = R.table, topic = any(TOPIC_WORDS);
+    happened(`社内勉強会：「${topic}の話」に${Math.min(free.length, 6)}人`);
+    free.slice(0, 6).forEach((w, i) => {
+      leave(w);
+      w.steps = i === 0 ? [walk(t.x - 0.4, t.y - 0.6), act(o => { o.mode = 'show'; speak(o, `今日は${topic}の話をします`); }), wait(7), act(o => speak(o, '以上です')), wait(1), act(leave)]
+        : [walk(t.x + (i - 1) * 0.8, t.y + 1.6), act(o => { o.away = true; }), wait(3 + i * 0.5), act(o => speak(o, `${any(REACTS)}`)), wait(4), act(leave)];
+    });
+  } else if (kind === 'delivery') {
+    const v = visitors.find(o => o.hidden), h = holders.find(o => !o.hidden && o.busyUntil <= S.clock);
+    if (!v || !h || S.phase === 'demo') return;
+    const [x, y] = reception(v.i);
+    happened(`宅配：${h.name}が受け取り`);
+    Object.assign(v, { hidden: false, x: R.door[0], y: R.door[1], prop: 'box', steps: [walk(x, y), act(o => speak(o, 'お荷物です')), wait(3), act(o => { o.prop = null; speak(o, 'またどうも'); }), walk(R.door[0], R.door[1]), act(o => { o.hidden = true; })] });
+    h.busyUntil = S.clock + 10; h.steps = [walk(x + 1.0, y - 0.2), wait(1), act(o => speak(o, 'ありがとうございます')), wait(2)];
+  } else if (kind === 'sweets' && free.length) {
+    happened(`差し入れ：給湯室に${any(['どら焼き', 'シュークリーム', 'せんべい', 'プリン'])}`);
+    free.slice(0, 8).forEach(w => { leave(w); w.steps = cafe(w, 'eat', 7) || []; });
+  } else if (kind === 'rain' && S.clock > S.rain && S.day - S.lastRain >= 7) {
+    S.rain = S.clock + 20; S.lastRain = S.day;
+    happened('天気：雨が降ってきた');
+  } else if (kind === 'birthday' && free.length >= 2) {
+    const star = free[0];
+    happened(`誕生日：${nameOfPerson(star)}をお祝い`);
+    free.slice(0, 8).forEach((w, i) => { leave(w); const seat = cafe(w, 'eat', 6); w.steps = seat ? [seat[0], act(o => { speak(o, i ? 'おめでとう！' : 'ありがとう！'); o.cheer = 2; }), wait(1.5), ...seat.slice(1)] : []; });
+  }
+}
+
+/* ---------- the cafe corner: three tables with four chairs ---------- */
+const SEATS = 24;
+const tables = () => [0, 1, 2, 3, 4, 5].map(i => [R.Cx + 1.4 + (i % 3) * 2.25, R.Wy + 1.6 + (i < 3 ? 1.85 : 4.25)]);
+const CHAIRS = [[-0.7, 0.05], [0.05, -0.7], [0.75, 0.05], [0.05, 0.72]];
+const chairAt = n => { const [x, y] = tables()[Math.floor(n / 4)], [dx, dy] = CHAIRS[n % 4]; return [x + dx, y + dy]; };
+const sitting = n => { const c = S.cafe[n]; return c && c.until > S.clock && c.w.seatN === n ? c.w : null; };
+/* a free chair, preferably at a table where someone already sits */
+function pickChair() {
+  const free = [...Array(SEATS).keys()].filter(n => !sitting(n));
+  const company = n => [0, 1, 2, 3].filter(k => sitting(Math.floor(n / 4) * 4 + k)).length;
+  return free.sort((a, b) => company(b) - company(a))[0];
+}
+function cafe(w, mode, sec) {
+  const n = pickChair();
+  if (n === undefined) return null;
+  S.cafe[n] = { w, until: S.clock + sec + 20 }; w.seatN = n;
+  const [x, y] = chairAt(n);
+  let talk;
+  return [walk(x, y),
+    act(o => { o.sit = true; o.mode = mode; o.away = n % 4 >= 2; o.flip = n % 4 === 1 || n % 4 === 2; o.cup = mode === 'coffee'; o.moodT = 0.5 + (n % 4); o.doing = '給湯室で休憩'; }),
+    (o, dt) => {
+      if (!talk) {
+        // talk with someone at the same table if one is not already in a conversation
+        const table = [0, 1, 2, 3].map(k => sitting(Math.floor(n / 4) * 4 + k)).filter(Boolean);
+        const mate = table.some(m => m.chat) || !casualOk(o) ? null : table.find(m => m !== o && !m.moving && m.mode && casualOk(m));
+        if (mate) {
+          const token = {}, script = chatScript();
+          o.chat = mate.chat = token; markCasual(o); markCasual(mate);
+          S.cafe[mate.seatN].until = S.clock + script.length * 1.8 + 6;
+          mate.steps = [wait(script.length * 1.8 + 1), act(leave)];
+          talk = rally(o, mate, token, script);
+        } else talk = wait(sec);
+      }
+      return talk(o, dt);
+    },
+    wait(1), act(leave)];
+}
+
+/* ---------- traffic: keeps to the left, more of it at the rush hours ---------- */
+const CARS = {
+  sedan: { name: '乗用車', len: 1.5, speed: 3.6, colors: ['#3f76c4', '#8a93a3', '#2f2f38', '#c23b2e'] },
+  family: { name: 'ファミリーカー', len: 1.7, speed: 3.2, colors: ['#e8e2d0', '#6aa37a', '#8a6bb0'] },
+  truck: { name: 'トラック', len: 2.5, speed: 2.8, colors: ['#2f76c9', '#2f8f4e', '#d9641e'] },
+  bus: { name: 'バス', len: 3.2, speed: 2.5, colors: ['#3aa06a', '#e0a93c'] },
+  taxi: { name: 'タクシー', len: 1.5, speed: 3.8, colors: ['#ffc81e', '#2f9d8f'] },
+  electricCar: { name: '電気自動車', len: 1.7, speed: 4.3, colors: ['#f4f6f8', '#b5202c', '#1f2328'] },
+};
+const laneY = dir => R.ROWS + (dir > 0 ? 4.3 : 5.35);
+let bag = [];
+const nextKind = () => { if (!bag.length) bag = Object.keys(CARS).sort(() => Math.random() - 0.5); return bag.pop(); };
+const newCar = (dir, x) => { const kind = nextKind(), C = CARS[kind]; return { kind, dir, x: x ?? (dir > 0 ? 0 : R.COLS - C.len), color: any(C.colors) }; };
+const night = () => S.min >= 19 * 60 || S.min < 6 * 60;
+const riders = () => everyone().filter(o => o.bus);
+function busStop() {
+  for (const o of riders()) {
+    if (o.bus === 'ride') o.hidden = false; else { o.hidden = true; S.boarded++; }
+    if (o.bus === 'ride') S.alighted++;
+    o.bus = null;
+  }
+}
+/* people passing by who have nothing to do with the company */
+function passers(dt) {
+  if ((S.nextPasser -= dt) <= 0) {
+    S.nextPasser = night() ? 9 + Math.random() * 8 : 2.5 + Math.random() * 3.5;
+    const dir = Math.random() < 0.5 ? 1 : -1, n = Math.floor(Math.random() * 40);
+    S.passers.push({ i: n, dir, x: dir > 0 ? 0.3 : R.COLS - 0.2, y: R.ROWS + (dir > 0 ? 1.65 : 2.55), speed: 1.4 + Math.random(), hair: HAIRS[n % HAIRS.length],
+      shirt: ['#7a8c5c', '#a86f8e', '#5c7f99', '#b08a4e', '#77708c', '#9c5f52'][n % 6], style: n % 3, moving: true, flip: dir < 0, away: dir < 0, sit: false, say: null });
+  }
+  for (const p of S.passers) p.x += p.dir * p.speed * dt;
+  S.passers = S.passers.filter(p => p.x > 0.2 && p.x < R.COLS - 0.1);
+}
+function traffic(dt) {
+  passers(dt);
+  // the commuter bus comes whenever someone is riding in or waiting to go home
+  if (riders().length && !S.cars.some(c => c.commute) && !(night() && S.cars.length >= 3) && !S.cars.some(c => c.dir === 1 && c.x < 3.9))
+    S.cars.push({ kind: 'bus', dir: 1, x: 0, color: '#e8584a', commute: true, served: false, dwell: 2.2 });
+  const hour = S.min / 60, gap = (hour >= 7.5 && hour < 9.5) || (hour >= 17 && hour < 19) ? 2.2 : night() ? 6 : 4.4;
+  for (const dir of [1, -1]) {
+    const lane = S.cars.filter(c => c.dir === dir).sort((a, b) => (b.x - a.x) * dir);
+    lane.forEach((c, i) => {
+      const lead = lane[i - 1];
+      let x = c.x + dir * CARS[c.kind].speed * dt;
+      // never closer than half a tile to the car in front
+      if (lead) x = dir > 0 ? Math.min(x, lead.x - CARS[c.kind].len - 0.5) : Math.max(x, lead.x + CARS[lead.kind].len + 0.5);
+      if (c.commute && !c.served) {
+        x = Math.min(x, STOP_X);
+        if (x >= STOP_X) { busStop(); if ((c.dwell -= dt) <= 0) c.served = true; }
+      }
+      c.x = x;
+    });
+    if ((S.nextCar[dir] -= dt) > 0) continue;
+    const car = newCar(dir), len = CARS[car.kind].len;
+    const blocked = S.cars.some(c => c.dir === dir && (dir > 0 ? c.x < len + 0.6 : c.x + CARS[c.kind].len > R.COLS - len - 0.6));
+    if (blocked || (night() && S.cars.length >= 3)) continue;
+    S.cars.push(car);
+    S.nextCar[dir] = gap * (0.5 + Math.random());
+  }
+  S.cars = S.cars.filter(c => (c.dir > 0 ? c.x + CARS[c.kind].len < R.COLS : c.x > 0));
+}
+function drawCar({ kind, dir, x, color }) {
+  const C = CARS[kind], L = C.len, y = laneY(dir);
+  // a part is given from the back of the car, so it faces the way it drives
+  const part = (from, len, h, z, top, left = top, right = left, dy = 0, d = 0.7) => box(dir > 0 ? x + from : x + L - from - len, y + dy, len, d, h, top, left, right, z);
+  const glass = ['#d5f0ff', '#8fc3e6', '#7ab0d6'];
+  if (kind === 'truck') {
+    part(0, 1.7, 15, 4, '#f4f4f0', '#dcdcd6', '#c8c8c0');
+    part(1.8, 0.7, 7, 3, color); part(1.85, 0.55, 5, 10, ...glass); part(1.8, 0.7, 2, 15, color);
+  } else if (kind === 'bus') {
+    part(0, L, 6, 3, color); part(0.1, L - 0.2, 7, 9, '#fff', '#d5f0ff', '#8fc3e6'); part(0, L, 3, 16, color);
+    for (let a = 0.55; a < L - 0.3; a += 0.55) part(a, 0.07, 7, 9, color, color, color, 0, 0.72);
+  } else if (kind === 'family') {
+    part(0, L, 6, 3, color); part(0.1, 1.2, 6, 9, ...glass); part(0.1, 1.2, 2, 15, color);
+  } else if (kind === 'electricCar') {
+    part(0, L, 4, 3, color); part(0.2, L - 0.55, 1, 7, color); part(0.35, 0.95, 4, 8, '#2b3440', '#3d4b5c', '#2f3a48'); part(L - 0.08, 0.08, 1, 6, '#e8fbff', '#e8fbff', '#e8fbff', 0.08, 0.54);
+  } else {
+    part(0, L, 5, 3, color); part(0.35, 0.75, 5, 8, ...glass); part(0.35, 0.75, 1, 13, color);
+    if (kind === 'taxi') part(0.6, 0.25, 3, 14, '#fff', '#ffe98a', '#e8d070', 0.25, 0.2);
+  }
+  for (const a of kind === 'bus' || kind === 'truck' ? [0.25, L - 0.55] : [0.18, L - 0.45]) part(a, 0.28, 4, 0, '#2a2a30', '#17171b', '#101013', 0.66, 0.1);
+  if (S.min >= 17 * 60 + 30 || S.min < 6 * 60) part(dir > 0 ? L - 0.06 : L - 0.06, 0.06, 2, 5, '#fff6a0', '#fff6a0', '#fff6a0', 0.45, 0.2);
+}
+
+/* ---------- names: one each, never the same twice ---------- */
+const FIRST_NAMES = ('Alice Ben Chloe Daniel Emma Felix Grace Henry Ivy Jack Kate Liam Mia Noah Olivia Peter Quinn Ruby Sam Tina Uma Victor Wendy Xavier Yara Zoe ' +
+  'Aaron Bella Caleb Diana Ethan Fiona George Hannah Isaac Julia Kevin Lucy Mason Nora Oscar Paige').split(' ').sort(() => Math.random() - 0.5);
+function giveNames() {
+  workers.forEach((w, i) => { w.name = FIRST_NAMES[i]; });
+  pos.forEach((p, t) => { p.name = FIRST_NAMES[21 + t]; });
+  holders.forEach((h, i) => { h.name = FIRST_NAMES[24 + i]; });
+  visitors.forEach((v, i) => { v.name = FIRST_NAMES[34 + i]; });
+}
+
+/* ---------- muttering about work ---------- */
+const DEV_THINGS = ['この変数名', 'テストの数', '境界値', 'エラー処理', 'ログの出し方', 'レビューの指摘', 'この条件分岐', 'マージの順番', '型の定義', 'キャッシュ', 'インデックス', '例外の扱い', 'リリースノート', '設定ファイル', '非同期の順番', 'タイムゾーン', 'APIの返り値', '古いコメント', '依存の更新', 'ビルド時間'];
+const DEV_THOUGHTS = ['、これでいいかな', 'が気になる', '、あとで見直そう', '、もう一回確かめよう', 'は分けた方がいいかも', '、相談してみるか', '、念のためメモしよう', 'に抜けがないかな', '、もっと簡単にできそう', '、誰か詳しい人いたかな'];
+const PO_THINGS = ['優先順位', '次のスプリントのゴール', 'バックログの粒度', '受け入れ条件', 'お客様の声', 'リリースの時期', '関係者への報告', '見積もりの前提', 'やらないことの線引き', '説明の順番'];
+const PO_THOUGHTS = ['、もう一度考えよう', 'が悩ましい', '、チームに聞こう', '、紙に書き出すか', 'は早めに決めたい', '、数字で確かめたい', '、営業にも聞くべきかな', 'を言葉にできてるかな'];
+const HOLDER_THOUGHTS = ['、今日中に片付けたい', 'を見直さないと', '、誰に聞こうかな', 'が立て込んでる', '、後回しにしてたな', '、午後にやろう'];
+/* each department: what is on its mind, and the way it thinks about it */
+const DEPT_TALK = {
+  事業責任者: [['中期計画', '予算の配分', '市場の動き', '役員会の資料', '投資の優先順位', '解約率の目標', '競合の発表', '提携の話'],
+    ['、数字の根拠を固めたい', 'はもう一段絞れないか', 'を一枚で説明できるかな', '、現場の声も聞こう', 'は来期に回すべきか', '、決める期限を切ろう']],
+  営業: [['提案書の流れ', '見積もりの条件', '今月の受注', '次の訪問先', '失注の理由', '先方の担当者', '値引きの幅', '紹介のお願い'],
+    ['、先方の予算に合うかな', '、もう一度連絡しよう', 'を数字で示したい', 'は月内に決めたい', '、上長に相談だな', 'を訪問前に整理しよう']],
+  マーケ: [['申し込みの経路', '広告の費用', '記事の見出し', 'セミナーの集客', 'メールの開封率', '導入事例', '検索の順位', '比較表の見せ方'],
+    ['、もう少し改善できそう', 'を数字で比べよう', 'は次の施策に回そう', '、営業にも共有しよう', 'の反応が気になる', 'を作り直してみよう']],
+  サクセス: [['初回の設定支援', '利用が減った会社', '契約の更新', '定例会の議題', '使われていない機能', 'お客様の要望', '解約の兆し', '活用の事例'],
+    ['、早めに連絡しよう', 'を開発にも伝えたい', 'は次の定例で聞こう', '、手順書にしておこう', 'が気にかかる', 'を一緒に振り返ろう']],
+  サポート: [['未対応の問い合わせ', '返信の文面', 'よくある質問', '厳しいご指摘', '対応の引き継ぎ', '同じ質問の件数', '画面の案内文', '返信までの時間'],
+    ['、まず状況を整理しよう', 'はもっと分かりやすくできる', 'を開発にも共有しよう', '、今日中に返したい', 'が増えてきたな', 'を記録に残そう']],
+  人事: [['面接の日程', '研修の内容', '評価の面談', '勤怠の集計', '求人票の文面', '新人の受け入れ', '有給の取得率', '制度の見直し'],
+    ['、早めに調整しよう', 'は現場に聞いてみよう', 'を分かりやすくしたい', '、本人の希望も確認しよう', 'は今月中に決めたい', 'を資料にまとめよう']],
+  経理: [['締め処理', '請求書の突き合わせ', '経費の領収書', '入金の遅れ', '勘定科目', '月次の数字', '支払いの期日', '予算との差'],
+    ['、1円でも合わないと困る', 'は今日締めたい', '、担当者に確認しよう', 'の原因を洗い出そう', 'をもう一度見直そう', 'は証憑を添えておこう']],
+  法務: [['契約書の条項', '利用規約の改定', '個人情報の扱い', '秘密保持の範囲', '賠償額の上限', '委託先との契約', '法改正の影響', '社内からの相談'],
+    ['、この表現は曖昧だな', 'はリスクを説明しておこう', 'を先方と調整しないと', '、根拠の条文を確認しよう', 'は期限に間に合わせたい', 'の前例を調べよう']],
+  運用: [['端末の更新', 'アカウントの棚卸し', '社内の無線LAN', 'パスワードの規則', 'ライセンスの数', '情報漏えいの対策', '手順の問い合わせ', '備品のPC'],
+    ['、念のため確認しておこう', 'は自動化したいな', 'を忘れないうちに記録しよう', '、影響の範囲を見積もろう', 'は早めに対応したい', 'を全社に知らせよう']],
+};
+/* what each team builds, for its developers and its PO */
+const TEAM_THINGS = [['空き枠の計算', '二重予約の防ぎ方', '予約の取り消し', '日時の扱い', '定員の確認'], ['ログインの流れ', '再設定のメール', '会員情報の保存', '通知の設定', '入力の確認'], ['CSVの出力', '権限の確認', '操作の記録', '月次の集計', '帳票の丸め方']];
+function workMutter(w) {
+  if (workers.includes(w)) {
+    const roll = Math.random();
+    if (w.item && roll < 0.4) return any([`「${w.item.title}」の条件、読み直そう`, `「${w.item.title}」の確かめ方、足りてる？`, `「${w.item.title}」の影響はどこまでかな`]);
+    return `${any(roll < 0.7 ? TEAM_THINGS[teamOf(w.i)] : DEV_THINGS)}${any(DEV_THOUGHTS)}`;
+  }
+  if (holders.includes(w)) { const [things, thoughts] = DEPT_TALK[w.role]; return `${any(things)}${any(thoughts)}`; }
+  return `${any(Math.random() < 0.5 ? TEAM_THINGS[w.team] : PO_THINGS)}${any(PO_THOUGHTS)}`;
+}
+const mutter = w => (holders.includes(w) || Math.random() < 0.6 ? workMutter(w) : monologue());
+
+/* at six everything stops where it is, and is taken up again in the morning */
+function closeDay() {
+  banner('18時。仕事はここまで', true);
+  S.held = S.phase;
+  for (const w of workers) {
+    const it = w.item;
+    w.sweat = false; w.carry = false; w.item = null;
+    if (it && it.state !== 'review') { Object.assign(it, { state: 'todo', taken: false, bad: false, carried: true, question: !!it.ask && !it.answered }); }
+  }
+  S.asks = []; S.screen = null; S.phase = 'night';
+  visitors.forEach(v => { if (!v.hidden) { v.say = null; v.chat = null; v.steps = [walk(R.door[0], R.door[1]), act(o => { o.hidden = true; })]; } });
+  render();
+}
+function openDay() {
+  const held = S.held;
+  S.held = null; S.phase = held;
+  if (held === 'gather' || held === 'review') startReview();
+  else if (held === 'prep') startPrep(S.demo.done, S.demo.back);
+  else if (held === 'demo') startDemo();
+  else if (held === 'retro') startRetro();
+  else render();
+}
+
+/* what each person actually did today, to talk about at the party */
+const did = (w, what) => { (w.today = w.today || []).push(what); };
+const myDay = w => {
+  const list = w.today || [];
+  if (!list.length) return any(['今日は静かな一日だったよ', '今日は書き物をしてた', '今日は考えごとが多かったな']);
+  const [kind, what] = any(list);
+  return kind === 'ticket' ? `今日は「${what}」をやったよ` : kind === 'chore' ? `今日は${what}をしたよ` : `今日は${what}に行ってきた`;
+};
+const ASK_MORE = [['へえ、どうだった？', '思ったより手こずった'], ['おつかれ！大変だった？', 'まあまあかな。勉強になった'], ['いいね、うまくいった？', 'なんとか形になったよ'], ['何が一番面白かった？', '知らないことが分かったところ'], ['次はどうするの？', '明日もう一度見直すつもり']];
+function partyScript() {
+  return (a, b) => {
+    const first = any(ASK_MORE), second = any(ASK_MORE);
+    return [[true, myDay(a)], [false, first[0]], [true, first[1]], [false, myDay(b)], [true, second[0]], [false, second[1]], [true, 'ところで、仕事じゃない話をしよう'], [false, 'いいね'], ...chatScript()];
+  };
+}
+const members = () => [...workers, ...pos];
+/* the sprint is closed (review, explanation and retro done) and the next one is not under way */
+const finishedEarly = () => !!S.devDone && S.devDone.day === S.day && S.devDone.min <= 16 * 60;
+function startParty() {
+  S.party = true; S.parties++; S.tableTalk = [];
+  banner('18時。今日はみんなで懇親会！');
+  const guests = members().filter(o => !o.gone && !o.hidden).sort(() => Math.random() - 0.5);
+  guests.forEach((o, k) => {
+    leave(o); o.party = true; o.leaving = false; o.context = 'free'; o.say = null;
+    S.cafe[k] = { w: o, until: S.clock + 1e6 }; o.seatN = k;
+    const [x, y] = chairAt(k);
+    o.steps = [wait(Math.random() * 2), walk(x, y), act(w => { w.sit = true; w.mode = 'eat'; w.cup = true; w.away = k % 4 >= 2; w.moodT = 99; w.doing = '懇親会'; speak(w, '乾杯！'); }), wait(1e9)];
+  });
+}
+/* one conversation at a time at each table */
+function partyTalk(dt) {
+  tables().forEach((_, i) => {
+    let talk = S.tableTalk[i];
+    if (!talk || talk.run(null, dt)) {
+      const here = [0, 1, 2, 3].map(k => sitting(i * 4 + k)).filter(o => o && !o.moving && o.mode);
+      S.tableTalk[i] = null;
+      if (here.length < 2) return;
+      here.forEach(o => { o.chat = null; o.say = null; });
+      const [a, b] = here.sort(() => Math.random() - 0.5), token = {};
+      a.chat = b.chat = token;
+      S.tableTalk[i] = { run: rally(a, b, token, partyScript()(a, b)) };
+    }
+  });
+}
+function endParty() {
+  S.party = false; S.tableTalk = [];
+  members().forEach(o => { if (o.party) { o.party = false; o.chat = null; o.say = null; o.mode = null; o.cup = false; o.seatN = undefined; } });
+}
+
+/* ---------- the refresh room: table tennis, sofas, massage chairs, books ---------- */
+const pongEnd = k => [k ? 30.2 : 26.1, R.Fy + 1.3];
+const RELAX = () => [
+  ...[0, 1, 2].map(i => ({ mode: 'sofa', x: 26.0 + i * 0.7, y: R.Fy + 3.45, label: 'ソファで一息' })),
+  { mode: 'massage', x: 29.5, y: R.Fy + 3.3, label: 'マッサージチェア' }, { mode: 'massage', x: 30.45, y: R.Fy + 3.3, label: 'マッサージチェア' },
+  { mode: 'read', x: 26.2, y: R.Wy - 0.5, label: '本を読む' },
+  ...[[19.4, 4.3], [20.2, 4.3], [21.6, R.Wy - 2.45], [22.4, R.Wy - 2.45]].map(([x, y]) => ({ mode: 'bench', x, y, label: '中庭のベンチ', outdoors: true })),
+  { mode: 'hammock', x: 20.3, y: 1.35, label: 'ハンモック', outdoors: true },
+];
+function pingpong(w) {
+  if (S.pong && S.pong.until > S.clock && [S.pong.a, S.pong.b].some(o => o.mode === 'pong' || o.moving)) return null;
+  const mate = freeOne(workers.filter(o => o !== w && !o.item && !o.chat && !o.leaving && !o.gone && o.mode !== 'nap'), w.i);
+  if (!mate) return null;
+  const play = (o, k) => [walk(...pongEnd(k)), act(p => { p.mode = 'pong'; p.sit = false; p.away = false; p.flip = k === 1; p.moodT = 1 + k * 1.5; p.doing = '卓球'; did(p, ['chore', '卓球']); })];
+  leave(mate);
+  S.pong = { a: w, b: mate, until: S.clock + 24 }; S.games++;
+  mate.steps = [...play(mate, 1), wait(13), act(leave)];
+  return [...play(w, 0), wait(11), act(o => speak(o, 'いい汗かいた')), wait(1.2), act(leave)];
+}
+function relax(w) {
+  const spots = RELAX(), taken = n => { const c = S.relax[n]; return c && c.until > S.clock && c.w.relaxN === n; };
+  const free = spots.map((_, n) => n).filter(n => !taken(n) && !(spots[n].outdoors && S.rain > S.clock));
+  if (!free.length) return null;
+  const n = any(free), p = spots[n];
+  S.relax[n] = { w, until: S.clock + 20 }; w.relaxN = n; S.relaxed++;
+  return [walk(p.x, p.y), act(o => { o.mode = p.mode; o.sit = p.mode !== 'read'; o.away = false; o.moodT = 0.8 + (n % 3); o.doing = p.label; }), wait(6 + (n % 3)), act(leave)];
+}
+const refresh = w => (Math.random() < 0.5 && pingpong(w)) || relax(w);
+
+/* ---------- Coco, the cat of the project room: sleeps most of the day, is sweet or aloof as it pleases, and gets in the way ---------- */
+const CAT_SPOTS = () => ({ bowl: [1.25, R.Wy - 1.35], litter: [17.2, 1.1], post: [1.25, 6.7], box: [17.15, R.Wy - 1.25], window: [1.7, 0.95], rack: [0.7, 0.6] });
+const inRoom = o => !o.hidden && o.x > 0.4 && o.x < R.Nx - 0.2 && o.y > 0.4 && o.y < R.Wy;
+const people = () => [...workers, ...pos].filter(o => inRoom(o) && !o.moving);
+const deskOwner = i => { const k = S.deskAt.indexOf(i); return k < 0 ? null : k < PEOPLE ? workers[k] : pos[k - PEOPLE]; };
+const atOwnDesk = (o, i) => o && inRoom(o) && o.sit && Math.hypot(o.x - R.desks[i].x - 0.8, o.y - R.desks[i].y + 0.35) < 0.15;
+
+const catSay = (text, sec = 1.8) => act(c => { c.text = text; c.textT = sec; });
+const catPose = (pose, sec, text) => { let t = 0; return (c, dt) => { if (!t) { c.pose = pose; if (text) { c.text = text; c.textT = Math.min(sec, 2.5); } } return (t += dt) >= sec; }; };
+const catGo = (x, y, z = 0, speed = 1.7, pose = 'walk') => (c, dt) => {
+  c.pose = pose;
+  const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy), v = speed * dt;
+  c.left = dx - dy < 0;
+  c.z += Math.max(-60 * dt, Math.min(60 * dt, (d < 1 ? z : 0) - c.z));
+  if (d <= v) { c.x = x; c.y = y; c.z = z; return true; }
+  c.x += dx / d * v; c.y += dy / d * v;
+  return false;
+};
+const catNote = text => happened(`猫：${text}`);
+const reply = (o, lines, sec = 0) => act(() => { if (o && !o.hidden) speak(o, any(lines)); });
+const count = name => { S.catDid[name] = (S.catDid[name] || 0) + 1; };
+const emptyDesk = () => { const free = R.desks.map((_, i) => i).filter(i => !S.deskAt.includes(i)); return free.length ? any(free) : null; };
+const wander = () => [1.4 + Math.random() * (R.Nx - 2.8), 1.9 + Math.floor(Math.random() * Math.round(R.desks.length / 6)) * 2 + 1.4];
+
+const CAT_ACTS = {
+  /* long naps in all the places a cat likes */
+  sleep() {
+    const p = CAT_SPOTS(), i = emptyDesk();
+    const spots = [[p.box[0], p.box[1], 3], [p.rack[0], p.rack[1], 30], [p.window[0], p.window[1], 0]];
+    if (i !== null) spots.push([R.desks[i].x + 1.2, R.desks[i].y + 0.55, 10], [R.desks[i].x + 0.5, R.desks[i].y + 0.6, 10]);
+    const [x, y, z] = any(spots), long = 26 + Math.random() * 30;
+    return [catGo(x, y, z), catPose('sit', 1), catPose(Math.random() < 0.2 ? 'belly' : 'sleep', long, 'すぴー'), catPose('sleep', 6, '（寝言）むにゃ'), catPose('stretch', 2, 'ふわぁ'), catPose('sit', 1.5)];
+  },
+  loaf() { return [catGo(...wander()), catPose('loaf', 8 + Math.random() * 8, '（香箱座り）')]; },
+  groom() { return [catPose('groom', 6 + Math.random() * 4, 'ぺろぺろ')]; },
+  stroll() { return [catGo(...wander()), catPose('sit', 3), ...(Math.random() < 0.5 ? [catPose('stretch', 2)] : [])]; },
+  /* sweet: rubs, purrs, sometimes settles on a lap */
+  affection() {
+    const o = any(people());
+    if (!o) return CAT_ACTS.stroll();
+    const plan = [catGo(o.x + 0.45, o.y + 0.2), catPose('rub', 2.5, 'すりすり'), reply(o, ['かわいい…', 'よしよし', '来てくれたの？', '癒やされる']), catPose('sit', 2, 'ゴロゴロ')];
+    if (o.sit && Math.random() < 0.4) plan.push(catGo(o.x + 0.05, o.y + 0.1, 9), catPose('knead', 3, 'ふみふみ'), reply(o, ['膝に乗った…動けない', '重い、でも幸せ']), catPose('sleep', 10, 'ゴロゴロ'));
+    else if (Math.random() < 0.35) plan.push(catPose('bite', 1.2, 'がぶっ'), reply(o, ['いてっ', 'さっきまで甘えてたのに']), catGo(...wander()));
+    return plan;
+  },
+  slowblink() {
+    const o = any(people());
+    if (!o) return CAT_ACTS.groom();
+    return [catGo(o.x + 1.1, o.y + 0.4), catPose('sit', 1.2), catPose('blink', 2.5, '（ゆっくりまばたき）'), reply(o, ['（まばたきを返す）', '好きって言われた気がする']), wait(2)];
+  },
+  /* aloof: called, it turns its back */
+  aloof() {
+    const o = any(people());
+    if (!o) return CAT_ACTS.loaf();
+    return [catGo(o.x + 1.4, o.y + 0.6), reply(o, ['Coco、おいでー', 'ほら、こっちこっち', 'ちょっとだけ撫でさせて']), wait(1.2), catPose('back', 2.5, 'ぷいっ'), reply(o, ['つれないなあ', '聞こえてるよね？']), catGo(...wander())];
+  },
+  /* in the way: on the keyboard of someone working (the ticket itself goes on) */
+  keyboard() {
+    const busy = R.desks.map((_, i) => i).filter(i => { const o = deskOwner(i); return atOwnDesk(o, i) && (o.item || pos.includes(o)); });
+    if (!busy.length) return CAT_ACTS.affection();
+    const i = any(busy), o = deskOwner(i), d = R.desks[i];
+    return [catGo(d.x + 0.9, d.y + 0.25, 10), act(() => { catNote(`${o.name}のキーボードに乗った`); S.typing = { desk: i, until: S.clock + 5 }; }),
+      catPose('loaf', 1.5), reply(o, ['あっ、キーボード！', 'kkkk って打たれた', '今そこ使ってるんだけど…']), catPose('loaf', 3.5), reply(o, ['よいしょ、降りてね']), catGo(d.x + 1.3, d.y + 1.3), catPose('back', 2)];
+  },
+  /* in the way: pushes the cup off a desk, and looks innocent */
+  knock() {
+    const desks = R.desks.map((_, i) => i).filter(i => deskOwner(i) && !deskOwner(i).hidden);
+    if (!desks.length) return CAT_ACTS.stroll();
+    const i = any(desks), o = deskOwner(i), d = R.desks[i];
+    return [catGo(d.x + 0.55, d.y + 0.65, 10), catPose('sit', 1.5, '（じーっ）'), catPose('paw', 1.2, 'ちょい'),
+      act(() => { S.fallen = { x: d.x + 0.1, y: d.y + 1.05, t: S.clock }; catNote(`${o.name}の机のコップを落とした`); }), catSay('ガシャン'), reply(o, ['コップ！', 'わざとでしょ？', 'こぼれなくてよかった']), catPose('sit', 3, '……？'), catGo(...wander())];
+  },
+  /* hunting and play */
+  pounce() { const [x, y] = wander(); return [catGo(x, y, 0, 1.2), catPose('wiggle', 1.6, '（おしりフリフリ）'), catGo(Math.min(R.Nx - 1, x + 1.5), y, 0, 8, 'run'), catPose('paw', 1.5, 'とったどー'), catPose('groom', 3)]; },
+  zoomies() { return [catSay('！！'), ...Array.from({ length: 6 }, () => catGo(...wander(), 0, 7.5, 'run')), catPose('sit', 1), catPose('groom', 4, '（何事もなかった顔）')]; },
+  window() { const [x, y] = CAT_SPOTS().window; return [catGo(x, y), catPose('back', 4), catPose('back', 3, 'ケケケッ（鳥だ）'), catPose('back', 3)]; },
+  scratch() { const [x, y] = CAT_SPOTS().post; return [catGo(x, y), catPose('scratch', 3.5, 'バリバリ'), catPose('stretch', 1.5)]; },
+  boxing() { const [x, y] = CAT_SPOTS().box; return [catGo(x, y, 3), catPose('box', 12, '（箱は落ち着く）'), catPose('sleep', 14)]; },
+  high() { const [x, y] = CAT_SPOTS().rack; return [catGo(x, y, 30), catPose('sit', 6, '（高い所から監視中）'), catPose('loaf', 8)]; },
+  drink() { const [x, y] = CAT_SPOTS().bowl; return [catGo(x + 0.45, y), catPose('eat', 3, 'ぴちゃぴちゃ'), catPose('groom', 3)]; },
+  toilet() { const [x, y] = CAT_SPOTS().litter; return [catGo(x, y, 2), catPose('sit', 3), catPose('paw', 2.5, 'ざっざっ'), catGo(...wander(), 0, 6, 'run')]; },
+  startle() { return [catPose('puffed', 1.8, 'シャッ！'), catGo(...wander(), 0, 7, 'run'), catPose('sit', 3), catPose('groom', 4)]; },
+  greet() { const o = any(people()); if (!o) return CAT_ACTS.stroll(); return [catGo(o.x + 0.7, o.y + 0.5), catPose('rub', 2.5, 'にゃ（尻尾ピン）'), reply(o, ['おはよう、Coco', 'お出迎えありがとう']), catPose('sit', 2)]; },
+  sunbath() { const [x, y] = CAT_SPOTS().window; return [catGo(x + 0.9, y + 0.4), catPose('belly', 6, '日なたぽかぽか'), catPose('sleep', 18, 'すぴー')]; },
+  hairball() { return [catPose('puffed', 1.2, 'ん…'), catPose('eat', 2.2, 'けぽっ'), catPose('sit', 2), catGo(...wander())]; },
+  bag() { const [x, y] = CAT_SPOTS().box; return [catGo(x - 0.9, y), catPose('wiggle', 2, '紙の音がする'), catPose('paw', 3, 'カサカサ'), catPose('box', 6)]; },
+  yowl() { const [x, y] = CAT_SPOTS().window; return [catGo(x + 0.4, y + 0.3), catPose('back', 4, 'にゃおーん'), catPose('sit', 3)]; },
+  /* meal time: asks loudly until a free person fills the bowl */
+  meal() {
+    const [x, y] = CAT_SPOTS().bowl;
+    const call = act(() => {
+      const helper = workers.find(w => !w.item && inRoom(w) && !w.leaving && !w.gone && !w.standup);
+      if (!helper) return;
+      leave(helper);
+      helper.steps = [walk(x + 0.9, y - 0.3), act(w => speak(w, 'はいはい、ごはんね')), act(() => { S.bowlFull = S.clock + 14; }), wait(3), act(leave)];
+      catNote(`ごはんを催促、${helper.name}があげた`);
+    });
+    return [catGo(x + 0.45, y), catPose('sit', 1.5, 'にゃー！'), call, catPose('sit', 2.5, 'にゃーー！'), catPose('eat', 6, 'カリカリ'), catPose('groom', 5)];
+  },
+};
+const CAT_NAMES = { sleep: 'お昼寝', loaf: '香箱座り', groom: '毛づくろい', stroll: '散歩', affection: '甘えている', slowblink: 'ゆっくりまばたき', aloof: 'そっけない', keyboard: 'キーボードを占領', knock: '物を落とす', window: '窓の外を観察', scratch: '爪とぎ', boxing: '箱に入る', high: '高い所にいる', drink: '水を飲む', toilet: 'トイレ', pounce: '狩りごっこ', zoomies: '突然の大運動会', startle: 'びっくり', meal: 'ごはんの催促', greet: 'お出迎え', sunbath: '日向ぼっこ', hairball: '毛玉を吐く', bag: '紙袋で遊ぶ', yowl: '夜鳴き' };
+const MEALS = [8 * 60 + 55, 12 * 60 + 10, 17 * 60 + 20];
+function catChoose() {
+  const hour = S.min / 60, meal = MEALS.findIndex((m, i) => S.min >= m && S.min < m + 25 && S.fed !== `${S.day}-${i}`);
+  if (meal >= 0) { S.fed = `${S.day}-${meal}`; return ['meal', CAT_ACTS.meal()]; }
+  // most active around dawn and dusk, and when the office is empty at night
+  const lively = (hour >= 7.5 && hour < 9.5) || (hour >= 17 && hour < 20);
+  const night = hour >= 20 || hour < 7;
+  const weights = night ? { sleep: 6, zoomies: 2, pounce: 1, toilet: 1, drink: 1, yowl: 1 }
+    : { greet: hour < 10 ? 4 : 0.3, sunbath: hour >= 10 && hour < 15 ? 3 : 0, hairball: 0.4, bag: 0.8, sleep: 15, loaf: 3, groom: 3, stroll: 2, affection: 3, slowblink: 1, aloof: 2, keyboard: 2, knock: 1, window: 1, scratch: 1, boxing: 1, high: 1, drink: 1, toilet: 1, pounce: lively ? 3 : 1, zoomies: lively ? 2 : 0.2, startle: 0.3 };
+  const total = Object.values(weights).reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  const name = Object.keys(weights).find(k => (r -= weights[k]) <= 0) || 'groom';
+  return [name, CAT_ACTS[name]()];
+}
+function indoorCat(dt) {
+  const c = S.cat;
+  if (c.textT > 0 && (c.textT -= dt) <= 0) c.text = null;
+  if (!c.plan.length) { const [name, plan] = catChoose(); c.act = name; c.plan = plan; count(name); }
+  if (c.plan[0](c, dt)) c.plan.shift();
+}
+
+/* one small sprite for each posture */
+function drawIndoorCat() {
+  const c = S.cat, p = c.pose, [px, py] = iso(c.x, c.y, c.z), f = c.left ? -1 : 1, tick = Math.floor(S.clock * (p === 'run' ? 16 : 8)) % 2, slow = Math.floor(S.clock * 2) % 2;
+  const fur = '#6e6a73', dark = '#58545c';
+  const r = (dx, dy, wd, ht, color) => { g.fillStyle = color; g.fillRect(Math.round(px) + (f > 0 ? dx : -dx - wd), Math.round(py) + dy, wd, ht); };
+  const head = (dx, dy, eyes = 'open') => { r(dx, dy, 8, 8, fur); r(dx, dy - 2, 2, 2, fur); r(dx + 6, dy - 2, 2, 2, fur);
+    if (eyes === 'open') { r(dx + 2, dy + 3, 2, 2, '#ffe066'); r(dx + 5, dy + 3, 2, 2, '#ffe066'); } else if (eyes === 'shut') { r(dx + 2, dy + 4, 2, 1, '#222'); r(dx + 5, dy + 4, 2, 1, '#222'); }
+    if (eyes !== 'none') r(dx + 3, dy + 6, 3, 1, '#ff9a8a'); };
+  if (c.z < 3) { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(px, py + 1, 7, 2.5, 0, 0, 7); g.fill(); }
+  if (p === 'sleep') { const up = slow; r(-7, -6 - up, 13, 6 + up, fur); head(1, -10 - up, 'shut'); r(-9, -3, 4, 3, dark); r(-6, -2, 8, 2, dark); }
+  else if (p === 'belly') { r(-7, -6, 13, 5, '#c9c4ce'); r(-7, -2, 13, 2, fur); head(5, -9, 'shut'); for (const dx of [-5, -1, 3]) r(dx, -10 - slow, 2, 4, fur); r(-11, -3, 5, 2, dark); }
+  else if (p === 'loaf' || p === 'box') { r(-8, -7, 13, 7, fur); head(1, -13, p === 'box' && slow ? 'shut' : 'open'); r(-9, -3, 3, 3, dark);
+    if (p === 'box') { r(-10, -5, 20, 7, '#c9a06a'); r(-10, -6, 20, 2, '#a8855a'); } }
+  else if (p === 'walk' || p === 'run') { r(-7, -8, 11, 6, fur); r(-6 + tick * 2, -2, 2, 3, dark); r(-2 - tick, -2, 2, 3, dark); r(1 - tick * 2, -2, 2, 3, dark); head(2, -13); r(-9, -13 - tick, 2, 7, dark); }
+  else if (p === 'stretch') { r(-8, -11, 6, 8, fur); r(-3, -7, 8, 5, fur); r(-7, -3, 2, 4, dark); r(4, -2, 7, 2, dark); head(3, -9, 'shut'); r(-10, -17, 2, 7, dark); }
+  else if (p === 'puffed') { r(-7, -13, 12, 9, fur); r(-6, -4, 2, 5, dark); r(2, -4, 2, 5, dark); head(2, -17); r(-13, -18, 6, 13, fur); }
+  else if (p === 'wiggle') { const w = tick * 2 - 1; r(-8 + w, -9, 6, 6, fur); r(-3, -5, 8, 4, fur); head(2, -9); r(-10 + w * 2, -12, 2, 4, dark); }
+  else if (p === 'scratch') { r(-3, -17, 7, 14, fur); r(-3, -3, 2, 4, dark); r(2, -3, 2, 4, dark); head(-2, -24, 'shut'); r(4, -20 + tick * 3, 4, 3, fur); r(-6, -5, 3, 2, dark); }
+  else if (p === 'back') { r(-5, -9, 10, 9, fur); r(-4, -16, 8, 8, fur); r(-4, -18, 2, 2, fur); r(2, -18, 2, 2, fur); r(4 + slow, -3, 6, 2, dark); }
+  else { // sitting, and the things done sitting
+    r(-5, -8, 9, 8, fur);
+    const low = p === 'eat' || p === 'groom' ? 4 + tick : 0, eyes = p === 'groom' || (p === 'blink' && slow) ? 'shut' : p === 'knead' ? 'shut' : 'open';
+    head(0, -15 + low, eyes);
+    if (p === 'groom') r(5, -8 - tick * 2, 3, 4, '#c9c4ce');
+    if (p === 'paw') r(5 + tick * 3, -7, 5, 3, '#c9c4ce');
+    if (p === 'knead') { r(1, -2 - tick * 2, 3, 3, '#c9c4ce'); r(5, -2 - (1 - tick) * 2, 3, 3, '#c9c4ce'); }
+    if (p === 'rub') { r(7 + tick, -9, 2, 3, '#ff7ab0'); r(-2, -22 - tick, 3, 3, '#ff7ab0'); }
+    if (p === 'bite') r(6, -8, 4, 2, '#fff');
+    r(-9, p === 'rub' ? -16 : -6 - slow * 2, 2, p === 'rub' ? 11 : 5, dark); r(-9, -2, 6, 2, dark);
+  }
+}
+
+/* every morning each team stands at its own kanban: what was done yesterday, what comes today, anything in the way */
+function startStandup() {
+  for (const w of workers) {
+    const it = w.item;
+    w.item = null; w.sweat = false; w.carry = false;
+    if (it && it.state !== 'review') Object.assign(it, { state: 'todo', taken: false, bad: false, carried: true, question: !!it.ask && !it.answered });
+  }
+  S.asks = [];
+  S.standup = TEAMS.map((_, t) => {
+    const todo = current().filter(x => x.team === t && x.state === 'todo');
+    const devs = workers.filter((_, i) => teamOf(i) === t), group = [...devs, pos[t]];
+    group.forEach((o, k) => {
+      leave(o); o.standup = true; o.say = null; o.context = 'free';
+      const x = boardX(t) + 0.3 + (k % 4) * 1.0, y = 0.75 + Math.floor(k / 4) * 0.7;
+      o.steps = [walk(x, y), act(w => { w.away = false; w.sit = false; w.flip = false; w.doing = '朝会'; }), wait(1e9)];
+    });
+    const lines = [[pos[t], todo.length ? any([`今日の優先は「${todo[0].title}」です`, `まず「${todo[0].title}」からお願いします`, `お客様が待っているのは「${todo[0].title}」です`, `今日は「${todo[0].title}」を最優先で`, `迷ったら「${todo[0].title}」を先に`]) : any(['今日は確認待ちの受け入れを進めます', '残りは受け入れだけ、順に見ます', '今日は仕上げの確認に集中しましょう'])]];
+    devs.forEach((w, k) => {
+      const done = (w.yesterday || []).filter(([kind]) => kind === 'ticket').map(([, what]) => what);
+      lines.push([w, S.day === 1 ? any(['昨日は：初日です', '今日からです、よろしく', '昨日は：まだ何も。今日が一歩目', '初日なので環境を整えました']) : done.length ? any([`昨日は：「${done[done.length - 1]}」`, `昨日「${done[done.length - 1]}」を終えました`, `「${done[done.length - 1]}」は片付きました`, `昨日は${done.length}件、最後が「${done[done.length - 1]}」`]) : any(['昨日は：静かな一日でした', '昨日は付箋は取っていません', '昨日は周りの手伝いでした', '昨日は特に報告なしです'])]);
+      const next = todo[k];
+      lines.push([w, next ? any([`今日は：「${next.title}」${next.carried ? '（途中から）' : ''}`, `「${next.title}」をやります`, `今日は「${next.title}」に着手します`, `次は「${next.title}」を取ります`, `「${next.title}」から始めます`]) : any(['今日は：手が空いたら声をかけます', '空いています、手伝います', 'レビュー待ちの様子を見ます', '詰まっている人がいれば入ります'])]);
+      if (next && next.carried) lines.push([w, any(['困りごと：昨日の続きの確認が必要です', '途中なので、まず状態を確かめます', '昨日の分、少し時間がかかりそうです', '前提を思い出すところからです'])]);
+    });
+    lines.push([pos[t], any(['詰まったらすぐ声をかけてください', '困ったら早めに相談を', '判断が要る時はいつでも', '今日もよろしくお願いします', '無理せずいきましょう', '以上、解散！'])]);
+    return { group, lines, i: 0, t: 3 };
+  });
+  banner('Daily Standup');
+  note('朝会を始めた');
+}
+function runStandup(dt) {
+  let talking = false;
+  for (const team of S.standup) {
+    if (team.i >= team.lines.length) continue;
+    talking = true;
+    if (team.group.some(o => o.moving) && team.i === 0) continue;
+    if ((team.t -= dt) > 0) continue;
+    const [who, text] = team.lines[team.i++];
+    team.group.forEach(o => { o.say = null; });
+    speak(who, text); who.say.talk = true; who.say.t = 1.9;
+    team.t = 1.9;
+  }
+  if (talking) return;
+  for (const team of S.standup) team.group.forEach(o => { o.standup = false; o.say = null; leave(o); o.steps = []; o.arriving = false; });
+  S.standup = null; S.standupDay = S.day;
+}
+
+PO_ERRANDS.push('利用中の店舗を見学してきます', '解約を検討中のお客様に伺います', '業界の方に話を聞いてきます', '受付の現場に立たせてもらいます', '定例の打ち合わせに行きます', '導入の振り返りに伺います');
+UP_ERRANDS.push('3階で面談です', '役員に呼ばれました', '全社の定例に出てきます', '3階の会議室を使ってきます', '稟議の説明に行きます', '他部署との調整に上がります');
+OUTINGS.push(['社外イベント', 'ミートアップで話してきます', '質問がたくさん出ました'], ['社外イベント', 'カンファレンスに参加します', '新しい手法を知りました'], ['コミュニティ活動', '読書会に行ってきます', 'いい本を教わりました'], ['コミュニティ活動', '子ども向けの教室を手伝います', '教えるって難しい']);
+HOLIDAYS.push(['休暇', '子どもの行事で抜けます', '間に合いました'], ['休暇', '歯医者に行ってきます', '虫歯はなかったです'], ['休暇', '荷物の受け取りで帰ります', '無事に受け取れました']);
+const MORE_ERRANDS = { 事業責任者: ['株主への説明に行きます', '業界団体の会合へ'], 営業: ['見積もりの説明に伺います', '更新のご挨拶に行きます'], マーケ: ['展示会の下見に行きます', '代理店と打ち合わせです'], サクセス: ['活用の勉強会を開いてきます', '解約の相談に伺います'], サポート: ['お詫びに伺います', '現地で不具合を確認します'], 人事: ['面接会場に行ってきます', '研修先を訪ねます'], 経理: ['銀行に行ってきます', '監査法人と打ち合わせです'], 法務: ['弁護士に相談してきます', '覚書の締結に行きます'], 運用: ['機器の引き取りに行きます', '回線の業者と打ち合わせです'] };
+for (const [role, list] of Object.entries(MORE_ERRANDS)) CLIENT_ERRANDS[role].push(...list);
+const MORE_MARKS = { eat: ['今日のお弁当当たり', 'しょっぱいの食べたい', 'お箸忘れた', 'ごちそうさま', '午後眠くなりそう'], nap: ['ぐぅ…', 'あと5分…', 'そのバグは…夢か', 'すー、すー'], chat: ['それでそれで？', 'えー本当に', '初耳です', '笑った', 'わかる気がする'], read: ['この章いいな', 'ふむ、付箋を貼ろう', '図が分かりやすい', '続きが気になる'], coffee: ['香りがいい', '苦め最高', '3杯目かも', 'ミルク切れてる'], window: ['空が青いなあ', '雲の形、猫みたい', 'バスが来た', '遠くを見よう'], stretch: ['肩がこった', '腰が…', 'ぐーっ', '目が疲れた'], outside: ['深呼吸', '鳥が鳴いてる', '日差しが気持ちいい'], pong: ['そこ取れる？', '回転かけすぎ', '惜しい！', 'マッチポイント！'], sofa: ['沈むなあ', '立ち上がれない', '5分だけ'], massage: ['効く〜', '眠くなってきた'], bench: ['のどかだ', '葉っぱが落ちてきた', '外の空気はいい'], hammock: ['空しか見えない', '揺れがちょうどいい'] };
+for (const [mode, list] of Object.entries(MORE_MARKS)) MARKS[mode].push(...list);
+
+/* ================= value: whose trouble a ticket solves, how much it is worth, and what changed ================= */
+const GOAL = '予約まわりの「困った」を半分にする';
+/* made-up outcome numbers, one for each team: [name, start] */
+const OUTCOMES = [['予約の取りこぼし（件/週）', 24], ['利用者の問い合わせ（件/週）', 60], ['月次の手作業（時間/月）', 40]];
+const WORTH = { 大: 3, 中: 2, 小: 1 };
+const DONE_MEANS = ['受け入れ条件を満たす', 'テストで確かめた', '別の人が見た', '使う人に説明できる'];
+/* what people say they need: [title, acceptance, how to check, worth] */
+const VOICES = [
+  [['直前の予約変更を画面からできるようにする', '開始1時間前まで変更できる', '直前の時刻で変更してみる', '大'], ['キャンセル待ちを登録できる', '空きが出たら順に通知される', '予約を取り消して通知を見る', '大'], ['無断キャンセルが分かる印を付ける', '来店がなければ一覧に印が出る', '時刻を過ぎた予約を確認する', '中'], ['予約の前日にお知らせを送る', '前日18時に届く', 'テスト用の受信箱を見る', '中'], ['よく使う条件を保存して検索する', '保存した条件で一覧が出る', '保存して再読み込みする', '小']],
+  [['ログインできない人向けの案内を出す', '失敗の理由と次の手順が出る', '誤ったパスワードで試す', '大'], ['確認メールを再送できる', '画面から再送できる', '再送して受信箱を見る', '中'], ['登録の入力項目を減らす', '必須が3項目になる', '最短で登録してみる', '大'], ['通知の文面を分かりやすくする', '件名で用件が分かる', '5種類の文面を読み比べる', '小'], ['二段階認証を選べる', '設定した人はコードを聞かれる', '有効にしてログインする', '中']],
+  [['締め日の帳票を1回の操作で出す', '契約先ごとの合計が出る', '締めのデータで出力する', '大'], ['取り消し分を帳票に分けて載せる', '取り消しが別の表になる', '取り消しのある月で出力', '中'], ['権限をまとめて設定する', '役割を選ぶと権限が付く', '新しい利用者に役割を付ける', '中'], ['集計の根拠をたどれる', '合計から明細が開ける', '合計を押して明細を数える', '大'], ['出力の項目を選べる', '選んだ列だけが出る', '2列だけ選んで出力する', '小']],
+];
+const worthIndex = t => -(WORTH[t.value] || 2);
+/* someone brings back what they heard; it waits for refinement */
+function addVoice(person) {
+  const team = holders.includes(person) ? TOPICS.findIndex(T => T.who.includes(person.i)) : person.team;
+  if (team < 0 || team === undefined || S.voiceNext[team] >= VOICES[team].length) return;
+  const [title, accept, how, value] = VOICES[team][S.voiceNext[team]++];
+  S.ideas.push({ team, title, accept, how, value, from: person.name });
+  happened(`声：${person.name}「${title}」`);
+}
+/* the PO turns what was heard into tickets and puts them in order of worth */
+function refine() {
+  for (const v of S.ideas.splice(0)) {
+    const n = S.backlog[v.team].length + S.voiceNext[v.team];
+    S.backlog[v.team].push({ id: `${TEAMS[v.team].key}-声${++S.made}`, team: v.team, type: '機能', title: v.title, accept: v.accept, did: v.title, how: v.how, value: v.value, from: v.from,
+      state: 'todo', color: TEAMS[v.team].color, test: 'ok', count: 4 + n % 9, question: false, error: n % 4 === 1, miss: Math.random() < 0.08 });
+    S.backlog[v.team].sort((a, b) => worthIndex(a) - worthIndex(b));
+    speak(pos[v.team], `「${v.title}」を付箋にしました`);
+    note(`${TEAMS[v.team].key} 声から付箋（価値${v.value}・${v.from}）`);
+  }
+}
+/* each team takes as much as it finished last time, the most valuable first */
+function pull(t, carried) {
+  const mine = carried.filter(x => x.team === t), take = [...mine];
+  while (take.length < S.capacity[t]) {
+    let next = S.backlog[t].shift();
+    if (!next) { const i = S.teamSerial[t]++ * 3 + t; next = makeItem(i, AMOUNT); }
+    take.push(next);
+  }
+  return take.sort((a, b) => worthIndex(a) - worthIndex(b));
+}
+/* a colleague looks at the change before it counts as done */
+function peerReview(w, it) {
+  let mate;
+  const steps = [];
+  if (it.test !== 'ok' && it.type !== '調査') steps.push(say('完成の定義だからテストを足す'), deed('run'), wait(0.9), act(() => { it.test = 'ok'; }));
+  steps.push(say('レビューお願いします'), act(() => {
+    const others = workers.filter(o => o !== w && teamOf(o.i) === teamOf(w.i) && inRoom(o));
+    mate = others.find(o => !o.item) || any(others) || pos[teamOf(w.i)];
+    speak(mate, 'どれどれ'); it.reviewer = mate.name; S.peers++;
+  }), wait(1.3), act(() => {
+    it.finding = Math.random() < (S.rules.includes('条件が曖昧なら着手前に聞く') ? 0.12 : 0.3);
+    if (it.finding) S.found++;
+    speak(mate, it.finding ? '境界の場合が抜けてるかも' : 'いいと思う、通します');
+  }), wait(1.1), act(() => { if (it.finding) { speak(w, 'ありがとう、直します'); it.miss = false; } }), wait(0.9));
+  return steps;
+}
+/* one improvement at a time, chosen from what actually happened */
+function nextRule(back) {
+  const wants = [[back.length > 0, '受け入れ条件は着手前にPOと読み合わせる'], [S.carry.length > 0, '取る量を減らして、終わらせてから次へ'],
+    [S.found >= 3, '条件が曖昧なら着手前に聞く'], [true, 'テストを先に書く'], [true, 'レビュー依頼は30分以内に見る'], [true, '利用者の声は翌日までに付箋にする']];
+  const hit = wants.find(([when, rule]) => when && !S.rules.includes(rule));
+  return hit ? hit[1] : null;
+}
+const sprintTimeUp = () => S.sprintEnd && (S.day > S.sprintEnd || (S.day === S.sprintEnd && S.min >= 15 * 60));
+function valueWork() {
+  if (S.refinedDay !== S.day && S.min >= 14 * 60 && S.min < 17 * 60 && S.ideas.length) { S.refinedDay = S.day; banner('リファインメント'); refine(); }
+  // the sprint has a fixed length: what has not been started goes back, what is in hand is finished
+  if (S.phase === 'work' && !S.standup && sprintTimeUp()) {
+    const left = S.items.filter(x => x.state === 'todo' && !x.taken);
+    if (left.length) {
+      S.carry.push(...left.map(x => ({ ...x, carried: false })));
+      S.items = S.items.filter(x => !left.includes(x));
+      S.timeboxes++;
+      banner('時間切れ。残りは次回へ', true);
+      note(`期限: 未着手${left.length}件を次回へ`);
+      render();
+    }
+  }
+}
+function renderValue() {
+  const line = text => { const n = el('small', '', text); n.style.display = 'block'; return n; };
+  $('value').replaceChildren(
+    line(`目標: ${GOAL}`),
+    ...OUTCOMES.map(([name, start], t) => line(`${TEAMS[t].key} ${name}: ${start} → ${S.outcome[t]}`)),
+    line(`届けた価値 ${S.delivered}点・声から作った付箋 ${S.made}件・待ちの声 ${S.ideas.length}件`),
+    line(`今回取った量 ${S.capacity.map((c, t) => `${TEAMS[t].key}${c}`).join(' ')}${S.sprintEnd ? `・期限は${S.sprintEnd}日目の15時` : ''}`),
+    line(`完成の定義: ${DONE_MEANS.join('／')}`));
+}
+
+function reset() {
+  layout();
+  S = { ideas: [], backlog: [[], [], []], voiceNext: [0, 0, 0], made: 0, capacity: [0, 1, 2].map(() => Math.max(2, Math.round(AMOUNT / 3))), teamSerial: [0, 0, 0], carry: [], sprintEnd: 0, refinedDay: 0, timeboxes: 0, peers: 0, found: 0, delivered: 0, voiceSprint: 0, nextRule: null, outcome: OUTCOMES.map(([, v]) => v), standup: null, standupDay: 0, cat: { x: 8, y: 3.3, z: 0, pose: 'sit', plan: [], act: '', text: null, textT: 0, left: false }, catDid: {}, typing: null, fallen: null, bowlFull: 0, fed: '', catTag: 0, pong: null, games: 0, relax: [], relaxed: 0, lastRain: -3, rains: 0, party: false, parties: 0, tableTalk: [], held: null, casual: [], passers: [], nextPasser: 1, boarded: 0, alighted: 0, cars: [], nextCar: { 1: 1, '-1': 0.4 }, cafe: [], min: OPEN, day: 1, beds: [], events: [], seen: new Set(), rain: 0, eventT: 6, journal: [], autoKey: null, autoT: 0, n: 1, serial: 0, phase: 'plan', items: [], rules: [], shelf: [], redo: [], asks: [], bannerT: 0, log: '', tag: null, clock: 0, tally: { read: 0, edit: 0, run: 0 } };
+  shuffleDesks();
+  planSprint([]);
+  workers = Array.from({ length: PEOPLE }, (_, i) => newWorker(i));
+  pops = []; bits = [];
+  S.cars = [newCar(1, 3), newCar(1, 11), newCar(1, 18), newCar(-1, 6), newCar(-1, 15)];
+  me = newMe(); pos = [me, newPO(1), newPO(2)]; holders = Array.from({ length: 10 }, (_, i) => newHolder(i)); guest = holders[0]; client = holders[1];
+  visitors = [0, 1].map(newVisitor);
+  giveNames();
+  pos.forEach(p => { p.context = 'free'; p.steps = [...goHomeToWork(p, p.team + 2, 0.5 + Math.random() * 3), walk(...seatPO(p.team)), act(o => { o.sit = true; o.away = false; }), wait(1.5)]; });
+  holders.forEach(h => { h.steps = [...goHomeToWork(h, h.i, Math.random() * 5), ...toSeat(h), wait(1)]; });
+  // before the first sprint the team is already in the room, taking it easy
+  workers.forEach(w => { w.steps = [...goHomeToWork(w, w.i, Math.random() * 4), walk(...seatOf(w.i)), act(o => { o.sit = true; o.away = false; }), wait(1 + Math.random() * 2)]; });
+  for (const k in S.tally) $(`t-${k}`).textContent = 0;
+  $('banner').style.display = 'none';
+  render();
+}
+
+function update(dt) {
+  S.clock += dt;
+  if (S.bannerT > 0 && (S.bannerT -= dt) <= 0) $('banner').style.display = 'none';
+  for (const w of workers) {
+    if (w.say && (w.say.t -= dt) <= 0) w.say = null;
+    if (w.mode && MARKS[w.mode] && !w.say && !w.chat && (w.moodT -= dt) <= 0) {
+      const text = w.mode === 'nap' ? (Math.random() < 0.5 ? 'Zzz' : sleepTalk()) : ['pong', 'massage', 'hammock', 'bench'].includes(w.mode) || Math.random() < 0.15 ? any(MARKS[w.mode]) : mutter(w);
+      speak(w, text);
+      w.moodT = 2 + (w.i % 3);
+    }
+    if (w.cheer > 0) w.cheer -= dt;
+    if (w.stretch > 0) w.stretch -= dt;
+    if (w.steps.length && w.steps[0](w, dt)) w.steps.shift();
+  }
+  tickDay(dt);
+  valueWork();
+  if (!S.standup && S.standupDay !== S.day && S.min >= 9 * 60 + 30 && S.min < 17 * 60 && ['work', 'plan', 'night', 'end'].includes(S.phase)) { startStandup(); render(); }
+  if (S.standup) runStandup(dt);
+  if (S.party) partyTalk(dt);
+  if (!S.devDone && S.phase !== 'night' && S.phase !== 'plan' && current().length && !current().some(t => ['todo', 'doing', 'ask'].includes(t.state))) S.devDone = { day: S.day, min: S.min };
+  traffic(S.fast ? dt * 6 : dt);
+  indoorCat(dt);
+  for (const h of holders) if (!h.hidden && !h.leaving && h.sit && !h.say && !h.chat && h.mode !== 'phone' && (h.mutterT = (h.mutterT ?? 3 + Math.random() * 8) - dt) <= 0) { speak(h, workMutter(h)); h.mutterT = 8 + Math.random() * 10; }
+  for (const w of workers) if (w.item && w.sit && !w.say && !w.chat && (w.mutterT = (w.mutterT ?? 2 + Math.random() * 6) - dt) <= 0) { speak(w, workMutter(w)); w.mutterT = 7 + Math.random() * 9; }
+  myLife(dt);
+  if (!morning() && !evening() && !S.standup && (S.eventT -= dt) <= 0) { S.eventT = 7 + Math.random() * 6; officeEvent(); }
+  autopilot(dt);
+  if (S.phase === 'prep' && (S.sceneT -= dt) <= 0) startDemo();
+  else if (S.phase === 'demo' && me.done) { me.done = false; startRetro(); }
+  pops = pops.filter(p => (p.t += dt) < 1.1);
+  bits = bits.filter(b => (b.t += dt) < b.life);
+  if (['plan', 'retro', 'end'].includes(S.phase)) {
+    for (const w of workers) if (!w.steps.length && !w.leaving) w.steps = S.phase === 'retro' ? huddleSteps(w) : breakSteps(w);
+  } else if (S.phase === 'review') reviewLife(dt);
+  if (S.phase === 'work') {
+    assign();
+    if (current().every(t => t.state === 'review') && workers.every(w => !w.item)) startReview();
+  } else if (S.phase === 'gather' && workers.every(w => !w.steps.length)) {
+    S.phase = 'review'; banner('レビューの時間'); render();
+  }
+}
+
+/* ---------- panels ---------- */
+function button(text, fn, sub) { const b = el('button', sub ? 'sub' : '', text); b.onclick = fn; return b; }
+function render() {
+  $('sprint').textContent = AUTO ? `スプリント ${S.n}` : `スプリント ${S.n} / 3`;
+  $('acc').textContent = S.shelf.length;
+  const turn = $('turn');
+  const need = S.asks.length ? `！あなたの番：相談 ${S.asks.length}` : S.phase === 'review' ? '！あなたの番：レビュー'
+    : S.phase === 'retro' ? '！あなたの番：振り返り' : S.phase === 'plan' ? '！あなたの番：計画の確認' : '';
+  turn.className = need ? 'turn on' : 'turn';
+  turn.textContent = need || (S.standup ? 'Daily Standup 中' : S.party ? '懇親会（業務は終了）' : S.phase === 'night' ? '本日の業務は終了' : S.phase === 'end' ? 'おしまい' : S.phase === 'prep' ? '説明の相談中' : S.phase === 'demo' ? '説明会（スプリントレビュー）' : 'チームが作業中');
+  renderDesk();
+  renderBoard();
+  renderAuto();
+  renderEvents();
+  renderValue();
+  $('rules').replaceChildren(...(S.rules.length ? S.rules.map(r => el('div', 'note', r)) : [el('small', '', 'まだありません')]));
+}
+function renderAuto() {
+  const turn = $('turn');
+  if (AUTO && turn.classList.contains('on')) { turn.className = 'turn'; turn.textContent = `自律で進行中（${turn.textContent.split('：')[1]}）`; }
+  $('journal').replaceChildren(...(S.journal.length ? S.journal.slice(0, 8).map(t => el('small', '', t)) : [el('small', '', 'まだありません')]));
+  for (const n of $('journal').children) n.style.display = 'block';
+}
+function renderDesk() {
+  const out = [];
+  const head = t => out.push(el('h2', '', t));
+  const row = (...bs) => { const r = el('div', 'row'); r.append(...bs); return r; };
+  const card = (...lines) => { const c = el('div', 'card'); c.append(...lines); return c; };
+  if (S.asks.length) {
+    const { it } = S.asks[0];
+    head(`相談（${it.id} ${it.title}）`);
+    out.push(el('p', '', it.ask), row(button(it.opts[0], () => answer(it.opts[0])), button(it.opts[1], () => answer(it.opts[1]), true)));
+  } else if (S.phase === 'plan') {
+    head(`スプリント ${S.n} の計画（${current().length} 件）`);
+    out.push(row(button('これで始める', startSprint)));
+    for (const t of current()) out.push(card(el('b', '', `${t.id}［${t.type}］${t.title}`), el('small', '', `受け入れ条件: ${t.accept}`)));
+  } else if (S.phase === 'review') {
+    const open = current().filter(t => !t.verdict), passed = open.filter(t => t.test === 'ok'), unknown = open.filter(t => t.test !== 'ok');
+    head(`レビュー（残り ${open.length} 件）`);
+    if (unknown.length) out.push(el('small', '', 'テストで確かめていないものは 1 件ずつ見てください。'));
+    for (const t of [...unknown, ...passed]) {
+      const badge = el('span', `badge ${t.test}`, testLabel(t));
+      out.push(card(el('b', '', `${t.id}［${t.type}］${t.title} `), badge, el('small', '', `できたこと: ${t.did}`), el('small', '', `受け入れ条件: ${t.accept}`), el('small', '', `確かめ方: ${t.how}`), row(button('受け入れる', () => decide([t], true)), button('直してほしい', () => decide([t], false), true))));
+    }
+    if (passed.length > 1) out.splice(1, 0, row(button(`通過 ${passed.length} 件をまとめて受け入れる`, () => decide(passed, true))));
+  } else if (S.phase === 'night') {
+    head('本日の業務は終了');
+    out.push(el('p', '', '18時以降は仕事をしません。続きは翌朝9時30分から始めます。'));
+  } else if (S.phase === 'prep' || S.phase === 'demo') {
+    head('説明メモ');
+    out.push(row(button('飛ばして振り返りへ', startRetro, true)));
+    out.push(el('small', '', `見せる成果 ${S.demo.done.length} 件`));
+    for (const t of S.demo.done) out.push(card(el('b', '', `${t.id} ${t.title} `), el('span', `badge ${t.test}`, testLabel(t))));
+    if (S.demo.back.length) {
+      out.push(el('small', '', `次回に回す ${S.demo.back.length} 件`));
+      for (const t of S.demo.back) out.push(card(el('b', '', `${t.id} ${t.title}`)));
+    }
+  } else if (S.phase === 'retro') {
+    head('振り返り');
+    out.push(el('small', '', `今回: 差し戻し${current().filter(t => t.verdict !== 'ok').length}件・持ち越し${S.carry.length}件・レビューの指摘${S.found}件`));
+    if (S.nextRule) out.push(el('p', '', '次に試すことを1つ:'), card(el('b', '', S.nextRule)), row(button('壁に貼る', () => retro(true)), button('貼らない', () => retro(false), true)));
+    else out.push(el('p', '', '今回は新しい札の案はありません。'), row(button('次へ', () => retro(false))));
+  } else if (S.phase === 'end') {
+    head('おつかれさまでした');
+    out.push(el('p', '', `受け入れた成果 ${S.shelf.length} 件`), row(button('最初から', reset)));
+    for (const t of S.shelf) out.push(el('div', 'note', `${t.id} ${t.title}`));
+  } else {
+    head('チームが作業中');
+    out.push(el('p', '', '眺めるだけで大丈夫です。人を押すと名札が出ます。'));
+    if (S.log) out.push(el('small', '', S.log));
+  }
+  $('desk').replaceChildren(...out);
+}
+function columns() {
+  const list = current();
+  const backlog = [...(S.redo || []), ...S.carry, ...S.backlog.flat(), ...[0, 1, 2, 3, 4, 5].map(i => ({ ...makeItem(S.teamSerial[i % 3] * 3 + i % 3 + Math.floor(i / 3) * 3, AMOUNT), state: 'later' }))];
+  return [
+    ['バックログ', backlog],
+    ['今回やる', list.filter(t => t.state === 'todo')],
+    ['作業中', list.filter(t => t.state === 'doing' || t.state === 'ask')],
+    ['確認待ち', list.filter(t => t.state === 'review')],
+    ['完了（受け入れ済み）', [...S.shelf].reverse()],
+  ];
+}
+function renderBoard() {
+  $('teamleft').replaceChildren(...TEAMS.map((T, i) => {
+    const n = el('span', 'badge', `${T.key} ${T.name}（開発${SIZES[i]}人）残り${current().filter(t => t.team === i && !['review', 'done', 'back'].includes(t.state)).length}`);
+    n.style.background = T.color; n.style.marginRight = '4px'; return n;
+  }));
+  $('left').textContent = current().filter(t => !['review', 'done', 'back'].includes(t.state)).length;
+  $('board').replaceChildren(...columns().map(([name, items]) => {
+    const col = el('div', 'win');
+    col.append(el('h3', '', `${name} ${items.length}`));
+    for (const t of items.slice(0, 2)) {
+      const n = el('div', t.bad || t.state === 'ask' ? 'note bad' : 'note', `${t.id} ${t.title}`);
+      if (t.color) n.style.setProperty('--c', t.color);
+      col.append(n);
+    }
+    if (items.length > 2) col.append(el('small', '', `ほか ${items.length - 2} 件`));
+    return col;
+  }));
+}
+
+/* ---------- drawing ---------- */
+function poly(pts, fill, line) {
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath();
+  g.fillStyle = fill; g.fill();
+  if (line) { g.strokeStyle = line; g.lineWidth = 1; g.stroke(); }
+}
+function box(x, y, w, d, h, top, left, right, z = 0) {
+  const a = (px, py, pz) => iso(px, py, pz + z);
+  poly([a(x, y + d, 0), a(x + w, y + d, 0), a(x + w, y + d, h), a(x, y + d, h)], left, '#3a2c1c66');
+  poly([a(x + w, y, 0), a(x + w, y + d, 0), a(x + w, y + d, h), a(x + w, y, h)], right, '#3a2c1c66');
+  poly([a(x, y, h), a(x + w, y, h), a(x + w, y + d, h), a(x, y + d, h)], top, '#3a2c1c66');
+}
+const wood = (x, y, w, d, h, z) => box(x, y, w, d, h, '#c98f55', '#a8723f', '#935f32', z);
+const onRight = (x0, x1, z0, z1, fill, line) => poly([iso(x0, 0, z0), iso(x1, 0, z0), iso(x1, 0, z1), iso(x0, 0, z1)], fill, line);
+const onLeft = (y0, y1, z0, z1, fill, line) => poly([iso(0, y0, z0), iso(0, y1, z0), iso(0, y1, z1), iso(0, y0, z1)], fill, line);
+
+/* time of day: [minute, sky top, sky bottom, tint over the town] */
+const SKY = [[0, '#101a38', '#27345c', 0.45], [6 * 60, '#32406e', '#c58a8a', 0.3], [8 * 60, '#8cc4ee', '#fde8c8', 0], [12 * 60, '#6fb2ec', '#c5e6f7', 0],
+  [15 * 60 + 30, '#7db6e6', '#d8ead8', 0], [17 * 60 + 30, '#7a79b8', '#ffb067', 0.16], [19 * 60, '#2c3566', '#a5607a', 0.32], [21 * 60, '#101a38', '#27345c', 0.45], [24 * 60, '#101a38', '#27345c', 0.45]];
+const mix = (a, b, k) => `#${[1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+function skyAt(m) {
+  const i = SKY.findIndex((row, n) => n && m <= row[0]), a = SKY[i - 1] || SKY[0], b = SKY[i] || SKY[0], k = (m - a[0]) / (b[0] - a[0] || 1);
+  return [mix(a[1], b[1], k), mix(a[2], b[2], k), a[3] + (b[3] - a[3]) * k];
+}
+function drawShell() {
+  const { COLS, ROWS, W, H } = R;
+  const sky = g.createLinearGradient(0, 0, 0, H); const [top, bottom] = skyAt(S.min); sky.addColorStop(0, top); sky.addColorStop(1, bottom);
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  onLeft(0, ROWS, 0, 52, '#e9d9b4', '#7a5530');
+  onRight(0, COLS, 0, 52, '#f6e9c8', '#7a5530');
+  onLeft(0, ROWS, 0, 7, '#b78a52'); onRight(0, COLS, 0, 7, '#c99a5e');
+  for (let x = 0; x < COLS; x++) for (let y = 0; y < ROWS; y++)
+    poly([iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], (x + y) % 2 ? '#d9a866' : '#e3b574');
+  TEAMS.forEach((T, team) => {
+    const bx = boardX(team);
+    onRight(bx, bx + 3.9, 12, 46, '#fdfdf8', T.color);
+    onRight(bx, bx + 3.9, 44, 47, T.color);
+    [['todo'], ['doing', 'ask'], ['review'], ['done']].forEach((want, c) => {
+      const x = bx + 0.12 + c * 0.95;
+      onRight(x, x + 0.72, 39, 41, '#8a7c66');
+      current().filter(t => t.team === team && want.includes(t.state)).slice(0, 12).forEach((t, k) =>
+        onRight(x + (k % 2) * 0.38, x + (k % 2) * 0.38 + 0.32, 32 - Math.floor(k / 2) * 4, 35 - Math.floor(k / 2) * 4, t.bad ? '#ff3b2f' : T.color));
+    });
+  });
+  onRight(0.7, 2.6, 18, 40, '#aee0ff', '#7a5530'); onRight(1.62, 1.68, 18, 40, '#7a5530');
+  const area = (x0, y0, x1, y1, fill, line) => poly([iso(x0, y0), iso(x1, y0), iso(x1, y1), iso(x0, y1)], fill, line);
+  area(0, R.ROWS, R.COLS, R.ROWS + 4.1, '#8fc96b', '#6aa34c');
+  area(0.8, R.ROWS + 1.5, R.COLS, R.ROWS + 2.9, '#d6cfc0');
+  area(R.Mx + 0.2, R.ROWS, R.Mx + 1.4, R.ROWS + 1.5, '#d6cfc0');
+  area(0, R.ROWS + 4.1, R.COLS, R.ROWS + 6.2, '#6b7080');
+  for (let x = 0.4; x < R.COLS - 1; x += 2) area(x, R.ROWS + 5.1, x + 0.9, R.ROWS + 5.2, '#f3f3f3');
+  area(0, R.Wy, R.COLS, R.Wy + 1.6, '#b9916055');
+  area(R.Mx, R.Wy + 1.6, R.Hx, R.ROWS, '#b9916055');
+  area(0, R.Wy + 1.6, R.Mx, R.ROWS, '#8d96a833');
+  area(R.Hx, R.Wy + 1.6, R.Cx, R.ROWS, '#6fae8a40');
+  area(R.Cx, R.Wy + 1.6, R.COLS, R.ROWS, '#f2c66d66');
+  {
+    const y = R.Wy + 0.12, open = holders.some(h => !h.hidden && Math.hypot(h.x - lift()[0], h.y - lift()[1]) < 1.2);
+    onLeft(y, y + 1.36, 0, 38, '#6b7280', '#3a2c1c');
+    if (open) onLeft(y + 0.14, y + 1.22, 0, 33, '#2b2f38');
+    else { onLeft(y + 0.14, y + 0.66, 0, 33, '#c9ced8'); onLeft(y + 0.70, y + 1.22, 0, 33, '#b9bfca'); }
+    onLeft(y + 0.55, y + 0.8, 34, 37, open ? '#7dff8a' : '#ffd45e');
+  }
+  // bunting and clock
+  for (let i = 0; i < COLS * 2; i++) { const [x, y] = iso(i / 2 + 0.2, 0, 50); poly([[x, y], [x + 6, y + 3], [x + 2, y + 8]], SHIRTS[i % 5]); }
+  onLeft(1.0, 2.8, 18, 42, '#b9865a', '#5b3d22');
+  S.rules.forEach((_, i) => onLeft(1.25 + i * 0.5, 1.65 + i * 0.5, 26, 36, '#fff3a0', '#8a6d1f'));
+  { const [x, y] = iso(0, 3.4, 40); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.strokeStyle = '#3a2c1c'; g.lineWidth = 2; g.stroke(); g.lineWidth = 1;
+    for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * Math.PI; g.fillStyle = '#3a2c1c'; g.fillRect(Math.round(x + Math.cos(a) * 8.5) - 0.5, Math.round(y + Math.sin(a) * 8.5) - 0.5, 1, 1); }
+    for (const [turn, len, wide] of [[(S.min / 720) % 1, 5, 2], [(Math.floor(S.min) % 60) / 60, 8.5, 1]]) {
+      const a = turn * 2 * Math.PI - Math.PI / 2; g.lineWidth = wide; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke(); }
+    g.lineWidth = 1; }
+  poly([iso(R.Nx, 0), iso(R.COLS, 0), iso(R.COLS, R.Wy), iso(R.Nx, R.Wy)], '#8fc96b', '#6aa34c');
+  poly([iso(R.Yx, 0), iso(R.COLS, 0), iso(R.COLS, R.Ny), iso(R.Yx, R.Ny)], '#b9bfe0', '#4b5c92');
+  poly([iso(R.Fx, R.Fy), iso(R.COLS, R.Fy), iso(R.COLS, R.Wy), iso(R.Fx, R.Wy)], '#e6c9a0', '#a8855a');
+  const t = R.table;
+  poly([iso(t.x - 0.6, t.y - 0.8), iso(t.x + t.w + 0.5, t.y - 0.8), iso(t.x + t.w + 0.5, t.y + 2.0), iso(t.x - 0.6, t.y + 2.0)], '#c9594a55');
+}
+
+function sleeper(w) {
+  const [px, py] = iso(w.x, w.y);
+  const x = Math.round(px), y = Math.round(py) - 8 + (Math.floor(S.clock * 1.2 + w.i) % 2);
+  const r = (dx, dy, wd, ht, c) => { g.fillStyle = c; g.fillRect(x + dx, y + dy, wd, ht); };
+  r(-6, -6, 18, 8, '#3a2c1c'); r(-5, -5, 16, 6, w.shirt); r(8, -4, 5, 5, '#34415c');
+  r(-14, -10, 11, 11, '#3a2c1c'); r(-13, -9, 9, 9, '#ffd9ac'); r(-13, -9, 3, 9, w.hair);
+  r(-8, -7, 1, 2, '#2a1d12'); r(-8, -3, 1, 2, '#2a1d12');
+}
+function person(w) {
+  if (w.mode === 'hammock' && !w.moving) return; // drawn in the hammock
+  if (w.mode === 'nap' && !w.moving) return; // drawn in the bed
+  const bob = w.moving ? Math.floor(S.clock * 9 + w.i) % 2 : w.sit && w.item ? (Math.floor(S.clock * 5 + w.i) % 2) * 0.7 : (Math.floor(S.clock * 1.5 + w.i) % 2) * 0.4;
+  const hop = w.cheer > 0 ? Math.abs(Math.sin(S.clock * 9 + w.i)) * 5 : 0;
+  const [px, py] = iso(w.x, w.y);
+  const x = Math.round(px), y = Math.round(py - hop);
+  const r = (dx, dy, wd, ht, c) => { g.fillStyle = c; g.fillRect(x + dx, y + dy, wd, ht); };
+  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x, py + 1, 7, 3, 0, 0, 7); g.fill();
+  const sit = w.sit ? 3 : 0;
+  if (!w.sit) { const k = w.moving ? bob : 0; r(-4, -5 - k, 3, 5, '#34415c'); r(1, -6 + k, 3, 5, '#34415c'); }
+  r(-6, -13 + sit - bob, 12, 9, '#3a2c1c'); r(-5, -13 + sit - bob, 10, 8, w.shirt);
+  const hy = -24 + sit - bob;
+  r(-7, hy - 1, 14, 13, '#3a2c1c'); r(-6, hy, 12, 11, '#ffd9ac'); r(-6, hy, 12, 4, w.hair);
+  if (w.style === 1) { r(-8, hy + 2, 2, 10, w.hair); r(6, hy + 2, 2, 10, w.hair); }
+  if (w.style === 2) r(-2, hy - 4, 5, 4, w.hair);
+  if (w.away) r(-6, hy, 12, 9, w.hair);
+  else {
+    const f = w.flip ? -2 : 2, happy = w.cheer > 0 || w.stretch > 0;
+    r(f - 3, hy + 6, 2, happy ? 1 : 3, '#2a1d12'); r(f + 1, hy + 6, 2, happy ? 1 : 3, '#2a1d12');
+    r(f - 5, hy + 9, 2, 1, '#ff9a8a'); r(f + 3, hy + 9, 2, 1, '#ff9a8a');
+    if (happy) r(f - 1, hy + 9, 2, 2, '#a8402f');
+  }
+  if (w.cheer > 0 || w.stretch > 0) { r(-9, hy + 3, 3, 8, '#ffd9ac'); r(6, hy + 3, 3, 8, '#ffd9ac'); }
+  else if (w.say && w.say.alert) r(6, hy + 4, 3, 8, '#ffd9ac');
+  if (w.carry) { r(5, -13 - bob, 8, 8, '#3a2c1c'); r(6, -12 - bob, 6, 6, '#ffd93b'); }
+  if (w.cup && !w.carry) { r(6, -10 + sit, 4, 4, '#fff'); r(7, -14 + sit - Math.floor(S.clock * 3) % 3, 1, 2, '#fff'); }
+  if (!w.moving && w.mode === 'eat') { const up = Math.floor(S.clock * 3 + w.i) % 2; r(-5, -9, 10, 4, '#fff'); r(-4, -10, 8, 2, '#f6c453'); r(4, -13 - up * 4, 1, 7, '#8a5a33'); r(6, -13 - up * 4, 1, 7, '#8a5a33'); }
+  if (!w.moving && w.mode === 'read') { r(-7, -11, 14, 6, '#c9594a'); r(-6, -12, 5, 5, '#fff'); r(1, -12, 5, 5, '#fff'); }
+  if (!w.moving && w.mode === 'chat' && Math.floor(S.clock * 2.5 + w.i) % 3 === 0) r(6, -13, 3, 7, '#ffd9ac');
+  if (!w.moving && w.mode === 'show') { r(6, -16, 3, 8, '#ffd9ac'); r(9, -22, 1, 8, '#3a2c1c'); }
+  if (!w.moving && w.mode === 'phone') { r(6, hy + 4, 3, 9, '#222'); r(5, hy + 12, 4, 4, '#ffd9ac'); }
+  if (w.prop === 'bag') { r(6, -9, 7, 8, '#6b7280'); r(8, -11, 3, 2, '#4b5563'); }
+  if (w.prop === 'broom') { r(7, -20, 1, 18, '#8a5a33'); r(4, -3, 7, 4, '#d9a441'); }
+  if (w.prop === 'can') { r(6, -11, 7, 6, '#4aa3d8'); r(12, -12, 3, 2, '#4aa3d8'); }
+  if (w.prop === 'paper') { r(5, -13, 7, 8, '#fff'); r(6, -11, 5, 1, '#777'); r(6, -8, 5, 1, '#777'); }
+  if (w.prop === 'box') { r(-6, -12, 12, 9, '#c9a06a'); r(-1, -12, 2, 9, '#8a6a40'); }
+  if (S.rain > S.clock && w.y > R.ROWS) { r(-11, hy - 7, 22, 3, '#d9455f'); r(-7, hy - 10, 14, 3, '#d9455f'); r(0, hy - 7, 1, 14, '#444'); }
+  if (!w.moving && w.mode === 'pong') { const swing = Math.floor(S.clock * 4 + (w.flip ? 1 : 0)) % 2; const side = w.flip ? -11 : 6;
+    r(side, -14 - swing * 3, 5, 6, '#d9455f'); r(side + 2, -8 - swing * 3, 1, 3, '#8a5a33'); }
+  if (w.sweat) { r(8, hy + 1, 3, 4, '#4fb4f0'); r(9, hy - 1, 1, 2, '#4fb4f0'); }
+}
+
+function cat() {
+  // strolls across the front of the room and sometimes sits
+  const cycle = (S.clock % 26) / 26, x = 3 + Math.min(1, cycle * 1.8) * (R.COLS - 8), y = R.ROWS + 1.1;
+  const sitting = cycle > 0.55;
+  const [px, py] = iso(x, y); const r = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(px) + dx, Math.round(py) + dy, w, h); };
+  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(px, py + 1, 6, 2, 0, 0, 7); g.fill();
+  const step = sitting ? 0 : Math.floor(S.clock * 8) % 2;
+  r(-6, -7, 10, 5, '#f2a03d'); if (!sitting) { r(-5 + step, -2, 2, 2, '#c97a22'); r(1 - step, -2, 2, 2, '#c97a22'); }
+  r(1, -12, 7, 7, '#f2a03d'); r(1, -14, 2, 2, '#f2a03d'); r(6, -14, 2, 2, '#f2a03d'); r(3, -9, 1, 2, '#2a1d12'); r(6, -9, 1, 2, '#2a1d12');
+  r(-8, -11 - (Math.floor(S.clock * 2) % 2), 2, 6, '#f2a03d');
+}
+
+function things() {
+  const list = [], put = (depth, draw) => list.push({ depth, draw });
+  put(1, () => { box(0.25, 0.25, 0.9, 0.7, 30, '#6d7689', '#4d5568', '#3d4456');
+    for (let i = 0; i < 4; i++) { const [x, y] = iso(1.15, 0.45, 8 + i * 6); g.fillStyle = (Math.floor(S.clock * 3) + i) % 3 ? '#5dff8a' : '#245b34'; g.fillRect(x - 2, y, 2, 2); } });
+  put(R.coffee[0] + R.coffee[1] - 0.6, () => { const x = R.coffee[0] - 0.5, y = R.coffee[1] - 0.8; wood(x, y, 1.0, 0.6, 12); box(x + 0.15, y + 0.08, 0.7, 0.45, 18, '#e8584a', '#c4473b', '#a83c32', 12); box(x + 0.3, y + 0.5, 0.4, 0.05, 5, '#222', '#222', '#111', 14); box(x + 0.42, y + 0.55, 0.18, 0.1, 4, '#fff', '#eee', '#ddd', 12);
+    const [sx, sy] = iso(x + 0.5, y + 0.3, 36); g.fillStyle = '#fffc'; for (let i = 0; i < 3; i++) { const p = (S.clock + i * 0.5) % 1.5; g.fillRect(sx + Math.sin(p * 6) * 2, sy - p * 9, 2, 2); } });
+  // shelves of accepted work: one box per accepted item
+  put(4.2, () => {
+    wood(0.15, 3.9, 0.7, 2.0, 6); wood(0.15, 3.9, 0.7, 2.0, 3, 18);
+    S.shelf.slice(0, 18).forEach((_, i) => { const tier = Math.floor(i / 6), c = SHIRTS[i % SHIRTS.length]; box(0.2 + (i % 6 >= 3 ? 0.35 : 0), 4.0 + (i % 3) * 0.6, 0.3, 0.4, 6, '#ffe08a', c, '#c98f28', [6, 21, 27][tier]); });
+  });
+  R.desks.forEach((d, i) => put(d.x + d.y + 2.25, () => {
+    const k = S.deskAt.indexOf(i), who = k < 0 ? null : k < PEOPLE ? workers[k] : pos[k - PEOPLE];
+    wood(d.x, d.y, 1.85, 1.0, 9);
+    box(d.x + 0.5, d.y + 0.42, 0.8, 0.12, 11, '#4d5568', '#3d4456', '#2f3545', 9);
+    box(d.x + 0.62, d.y + 0.12, 0.55, 0.2, 1, '#d6dae2', '#b9bec9', '#a4a9b6', 9);
+    box(d.x + 1.42, d.y + 0.2, 0.28, 0.36, 1, '#ffffff', '#dddddd', '#cccccc', 9);
+    if (!who || who.hidden) return;
+    const here = who.sit && Math.hypot(who.x - d.x - 0.8, who.y - d.y + 0.35) < 0.1;
+    if (here && (k >= PEOPLE || who.item)) { const [x, y] = iso(d.x + 0.9, d.y + 0.56, 17); g.fillStyle = Math.floor(S.clock * 6 + i) % 2 ? '#9df3ff' : '#d6fbff'; g.fillRect(x - 4, y - 2, 8, 5); }
+    const color = TEAMS[k < PEOPLE ? teamOf(k) : k - PEOPLE].color;
+    box(d.x + 0.12, d.y + 0.55, 0.22, 0.22, 4, color, color, color, 9);
+  }));
+  const t = R.table;
+  put(t.x + t.y + t.w / 2 + 1.0, () => {
+    wood(t.x, t.y, t.w, 1.2, 8);
+    const done = current().filter(x => x.state === 'review');
+    done.slice(0, 16).forEach((x, k) => box(t.x + 0.15 + (k % 8) * (t.w - 0.4) / 8, t.y + 0.2 + Math.floor(k / 8) * 0.55, 0.28, 0.35, 6, '#fff', x.color, x.color, 8));
+  });
+  if (!me.hidden) put(me.x + me.y + 0.6, () => { person(me); const [x, y] = iso(me.x, me.y); const up = Math.floor(S.clock * 2) % 2;
+    poly([[x - 4, y - 34 - up], [x + 4, y - 34 - up], [x, y - 29 - up]], '#ffd400', '#3a2c1c'); });
+  for (const p of pos.slice(1)) {
+    if (!p.hidden) put(p.x + p.y + 0.6, () => { person(p); const [x, y] = iso(p.x, p.y); poly([[x - 4, y - 34], [x + 4, y - 34], [x, y - 29]], TEAMS[p.team].color, '#fff'); });
+  }
+  holders.forEach(h => {
+    const [hx, hy] = homeOf(h.i);
+    put(hx + hy + 1.15, () => { box(hx - 0.6, hy + 0.35, 1.3, 0.55, 9, deptOf(h).color, '#8a8272', '#776f60'); box(hx - 0.15, hy + 0.55, 0.5, 0.12, 8, '#4d5568', '#3d4456', '#2f3545', 9); });
+  });
+  for (const i of [0, 1]) { const [x, y] = reception(i); put(x + y + 1.0, () => box(x + 0.2, y + 0.05, 0.6, 0.6, 7, '#e8dcc0', '#c4b493', '#b0a07f')); }
+  for (const v of visitors) if (!v.hidden) put(v.x + v.y + 0.6, () => { person(v); const [x, y] = iso(v.x, v.y); g.fillStyle = '#6b4c30'; g.fillRect(x + 6, y - 7, 5, 5); });
+  for (const h of holders) if (!h.hidden) put(h.x + h.y + 0.6, () => { person(h); const [x, y] = iso(h.x, h.y); g.fillStyle = '#c23b2e'; g.fillRect(x - 1, y - 12, 2, 6); });
+  for (const [x, y] of [[0.3, R.ROWS - 0.7]]) put(x + y + 0.5, () => {
+    box(x, y, 0.5, 0.5, 8, '#c9594a', '#a8463a', '#933b31'); const [px, py] = iso(x + 0.25, y + 0.25, 14), s = Math.round(Math.sin(S.clock * 2 + x));
+    g.fillStyle = '#2f8f4e'; g.fillRect(px - 5 + s, py - 6, 10, 7); g.fillStyle = '#3fae62'; g.fillRect(px - 2 + s, py - 11, 5, 6);
+  });
+  // low partitions, cut into short pieces so people sort correctly in front of and behind them
+  const partition = (x, y, len, along) => {
+    for (let a = 0; a < len - 0.01; a += 0.5) {
+      const l = Math.min(0.5, len - a), px = along === 'x' ? x + a : x, py = along === 'y' ? y + a : y;
+      put(px + py + (along === 'x' ? l / 2 : 0.06) + (along === 'y' ? l / 2 : 0.06), () =>
+        box(px, py, along === 'x' ? l : 0.12, along === 'y' ? l : 0.12, 11, '#fff7e0', '#d9c69c', '#c4ae80'));
+    }
+  };
+  { const { Wy, Nx, Mx, Hx, COLS, ROWS } = R, low = Wy + 1.6;
+    partition(0, Wy, 8.5, 'x'); partition(10, Wy, 9.0, 'x'); partition(20.2, Wy, 7.3, 'x'); partition(28.9, Wy, COLS - 28.9, 'x');
+    partition(Nx, 0, Wy, 'y'); partition(R.Yx, 0, R.Ny, 'y'); partition(R.Yx, R.Ny, 25.4 - R.Yx, 'x'); partition(26.6, R.Ny, COLS - 26.6, 'x'); partition(R.Fx, R.Fy, Wy - R.Fy, 'y'); partition(R.Fx, R.Fy, COLS - R.Fx, 'x');
+    partition(0, low, 4.9, 'x'); partition(6.3, low, Mx - 6.3, 'x'); partition(Hx, low, R.Cx + 0.8 - Hx, 'x'); partition(R.Cx + 2.2, low, COLS - R.Cx - 2.2, 'x'); partition(R.Cx, low, ROWS - low, 'y');
+    partition(Mx, low, ROWS - low, 'y');
+    partition(Hx, low, Wy + 2.4 - low, 'y'); partition(Hx, Wy + 3.6, ROWS - Wy - 3.6, 'y'); }
+  for (const [x, dy] of [[17.4, 0.6], [19.2, 2.6], [20.6, 0.9], [22.2, 2.2], [0.6, 3.0]]) put(x + R.ROWS + dy + 0.4, () => {
+    box(x, R.ROWS + dy, 0.25, 0.25, 9, '#8a5a33', '#8a5a33', '#6b4526');
+    const sway = Math.round(Math.sin(S.clock * 1.3 + x));
+    const [px, py] = iso(x + 0.12, R.ROWS + dy + 0.12, 16);
+    for (const [ox, oy, r, c] of [[0, 0, 9, '#3f8f4a'], [-5 + sway, 4, 6, '#4aa256'], [5 + sway, 3, 6, '#4aa256'], [sway, -6, 6, '#62b86a']]) {
+      g.fillStyle = c; g.beginPath(); g.arc(px + ox, py + oy, r, 0, 7); g.fill(); }
+  });
+  for (let n = 0; n < 4; n++) { const [x, y] = benchAt(n); put(x + y - 0.2, () => box(x - 0.35, y - 0.25, 0.7, 0.4, 5, '#c98f55', '#a8723f', '#935f32')); }
+  for (const car of S.cars) put(car.x + CARS[car.kind].len / 2 + laneY(car.dir) + 1, () => drawCar(car));
+  for (const p of S.passers) put(p.x + p.y + 0.6, () => person(p));
+  put(19.9 + R.ROWS + 3.85, () => { box(19.9, R.ROWS + 3.8, 0.12, 0.12, 24, '#555', '#444', '#333'); box(19.7, R.ROWS + 3.8, 0.5, 0.12, 9, '#fff', '#2f76c9', '#245f9e', 24); });
+  // cafe tables and chairs
+  tables().forEach(([tx, ty], i) => {
+    put(tx + ty + 0.35, () => {
+      box(tx - 0.06, ty - 0.06, 0.12, 0.12, 8, '#6b7280', '#4b5563', '#374151');
+      box(tx - 0.38, ty - 0.38, 0.76, 0.76, 2, ['#fff6e6', '#ffe9e9', '#e9f4ff'][i % 3], '#c9a06a', '#a8855a', 8);
+      CHAIRS.forEach((_, k) => { const who = sitting(i * 4 + k); if (who && !who.moving && who.mode) box(tx + [-0.2, 0, 0.12, -0.06][k], ty + [-0.06, -0.22, -0.02, 0.14][k], 0.13, 0.13, 3, who.mode === 'eat' ? '#f6c453' : '#fff', '#ccc', '#aaa', 10); });
+    });
+    for (let k = 0; k < 4; k++) { const [x, y] = chairAt(i * 4 + k); put(x + y + 0.2, () => {
+      box(x - 0.18, y - 0.18, 0.36, 0.36, 4, '#c9594a', '#a8463a', '#933b31');
+      if (k < 2) box(x + (k === 0 ? -0.2 : -0.18), y + (k === 1 ? -0.22 : -0.18), k === 0 ? 0.07 : 0.36, k === 1 ? 0.07 : 0.36, 11, '#a8463a', '#933b31', '#7d3127');
+    }); }
+  });
+  // table tennis
+  put(28.2 + R.Fy + 1.3, () => {
+    const x = 27.05, y = R.Fy + 0.7;
+    for (const [dx, dy] of [[0.15, 0.15], [1.9, 0.15], [0.15, 0.95], [1.9, 0.95]]) box(x + dx, y + dy, 0.1, 0.1, 9, '#555', '#444', '#333');
+    box(x, y, 2.2, 1.2, 2, '#2f8f6a', '#1f6b4e', '#185a41', 9);
+    box(x + 1.08, y, 0.04, 1.2, 4, '#fff', '#dde', '#ccd', 11);
+  });
+  if (S.pong && [S.pong.a, S.pong.b].every(o => o.mode === 'pong' && !o.moving)) put(R.COLS + R.Fy + 3, () => {
+    const k = (S.clock * 1.6) % 2, t = k < 1 ? k : 2 - k;
+    const [bx, by] = iso(26.6 + t * 3.1, R.Fy + 1.3, 14 + Math.abs(Math.sin(t * Math.PI * 2)) * 8);
+    g.fillStyle = '#fff'; g.strokeStyle = '#3a2c1c'; g.beginPath(); g.arc(bx, by, 2.2, 0, 7); g.fill(); g.stroke();
+  });
+  put(25.6 + R.Fy + 3.9, () => { box(25.6, R.Fy + 2.75, 2.4, 0.25, 12, '#d9794a', '#b8603a', '#a35433'); box(25.6, R.Fy + 3.0, 2.4, 0.65, 5, '#f09a6a', '#d9794a', '#b8603a'); });
+  for (const mx of [29.5, 30.45]) put(mx + R.Fy + 3.0, () => { box(mx - 0.35, R.Fy + 2.7, 0.7, 0.25, 15, '#6b4a8a', '#563b70', '#482f5e'); box(mx - 0.35, R.Fy + 2.95, 0.7, 0.55, 6, '#8a66ab', '#6b4a8a', '#563b70'); });
+  put(25.4 + R.Wy - 0.3, () => { wood(25.4, R.Wy - 1.15, 1.6, 0.4, 20); for (let i = 0; i < 6; i++) box(25.52 + i * 0.23, R.Wy - 0.75, 0.14, 0.02, 7, SHIRTS[i], SHIRTS[i], SHIRTS[(i + 3) % 8], 6 + (i % 2) * 7); });
+  // the courtyard between the nap room and the refresh room: grass, trees, a bench; nobody makes noise there
+  for (const [x, y] of [[18.7, 1.4], [21.8, 1.0], [22.9, R.Wy - 1.3], [30.2, R.Ny + 0.35]]) put(x + y + 0.3, () => {
+    box(x, y, 0.25, 0.25, 9, '#8a5a33', '#8a5a33', '#6b4526');
+    const [px, py] = iso(x + 0.12, y + 0.12, 16), sway = Math.round(Math.sin(S.clock * 1.3 + x));
+    for (const [ox, oy, r, c] of [[0, 0, 9, '#3f8f4a'], [-5 + sway, 4, 6, '#4aa256'], [5 + sway, 3, 6, '#4aa256'], [sway, -6, 6, '#62b86a']]) { g.fillStyle = c; g.beginPath(); g.arc(px + ox, py + oy, r, 0, 7); g.fill(); }
+  });
+  for (const [bx, by] of [[19.0, 4.25], [21.2, R.Wy - 2.5]]) put(bx + by + 0.45, () => {
+    box(bx, by - 0.42, 1.7, 0.14, 12, '#b98a56', '#9a6c43', '#855a36'); box(bx, by - 0.25, 1.7, 0.5, 5, '#d9a866', '#b98a56', '#a07646'); });
+  // a hammock slung between two trees
+  put(20.3 + 1.2 + 0.3, () => {
+    const who = [...workers, ...pos].find(o => o.mode === 'hammock' && !o.moving && !o.hidden), sway = Math.sin(S.clock * 1.6) * 2;
+    const [x1, y1] = iso(18.85, 1.4, 17), [x2, y2] = iso(21.75, 1.05, 17), mx = (x1 + x2) / 2 + sway, my = (y1 + y2) / 2 + 12;
+    g.lineWidth = 1; g.strokeStyle = '#6b4526'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(mx - 14, my - 3); g.moveTo(x2, y2); g.lineTo(mx + 14, my - 3); g.stroke();
+    if (who) { g.fillStyle = who.shirt; g.fillRect(mx - 7, my - 8, 17, 7); g.fillStyle = '#34415c'; g.fillRect(mx + 9, my - 6, 6, 4);
+      g.fillStyle = '#ffd9ac'; g.fillRect(mx - 14, my - 11, 8, 8); g.fillStyle = who.hair; g.fillRect(mx - 14, my - 11, 8, 3); }
+    g.fillStyle = '#e8584a'; g.beginPath(); g.moveTo(mx - 17, my - 4); g.quadraticCurveTo(mx, my + 11, mx + 17, my - 4); g.quadraticCurveTo(mx, my + 3, mx - 17, my - 4); g.fill();
+    g.strokeStyle = '#a83c32'; g.stroke();
+  });
+  put(S.cat.x + S.cat.y + (S.cat.z > 5 ? 2.6 : 0.6), drawIndoorCat);
+  // the cat's things: bowls, litter box, scratching post, a cardboard box
+  {
+    const p = CAT_SPOTS();
+    put(p.bowl[0] + p.bowl[1] + 0.2, () => { const [x, y] = p.bowl; box(x - 0.25, y - 0.2, 0.3, 0.3, 3, S.bowlFull > S.clock ? '#c98a4a' : '#e8e8ee', '#d9455f', '#b8354c'); box(x - 0.25, y + 0.25, 0.3, 0.3, 3, '#8fd0ff', '#4a7fb0', '#3f6d96'); });
+    put(p.litter[0] + p.litter[1] - 0.3, () => { const [x, y] = p.litter; box(x - 0.4, y - 0.4, 0.75, 0.75, 4, '#e6d9b8', '#6b7f9e', '#586a85'); });
+    put(p.post[0] + p.post[1] - 0.3, () => { const [x, y] = p.post; box(x - 0.35, y - 0.3, 0.5, 0.5, 2, '#b98a56', '#9a6c43', '#855a36'); box(x - 0.2, y - 0.15, 0.2, 0.2, 22, '#e0c795', '#c9ac74', '#b49660', 2); });
+    put(p.box[0] + p.box[1] - 0.3, () => { const [x, y] = p.box; box(x - 0.35, y - 0.35, 0.7, 0.7, 5, '#a8855a', '#c9a06a', '#b48c5a'); });
+  }
+  if (S.fallen && S.clock - S.fallen.t < 7) put(S.fallen.x + S.fallen.y + 0.3, () => {
+    const age = S.clock - S.fallen.t, [x, y] = iso(S.fallen.x, S.fallen.y, Math.max(0, 14 - age * 40));
+    g.fillStyle = '#fff'; g.strokeStyle = '#3a2c1c';
+    if (age < 0.4) g.fillRect(x - 3, y - 6, 6, 7); else { g.fillRect(x - 5, y - 3, 8, 4); g.fillStyle = '#8a5a33'; g.fillRect(x + 3, y - 1, 7, 2); }
+  });
+  // the nap room: three beds
+  for (let n = 0; n < 3; n++) {
+    const [x, y] = bed(n), who = [...workers, ...pos].find(o => o.bedN === n && o.mode === 'nap' && !o.moving && !o.hidden);
+    put(x + y + 0.4, () => {
+      box(x, y, 0.95, 1.55, 5, '#fdfdfd', '#b98a56', '#a07646');
+      box(x + 0.15, y + 0.08, 0.65, 0.35, 3, '#dfe8f5', '#c3cfe2', '#b0bdd4', 5);
+      if (who) {
+        box(x + 0.27, y + 0.14, 0.4, 0.34, 7, who.hair, '#ffd9ac', '#f1c492', 6);
+        box(x + 0.05, y + 0.52, 0.85, 0.98, 5 + (Math.floor(S.clock * 1.2 + n) % 2), who.shirt, who.shirt, '#00000055', 5);
+      } else box(x + 0.05, y + 0.65, 0.85, 0.85, 2, '#8da2c8', '#7a8fb5', '#6b80a6', 5);
+    });
+  }
+  // the review screen shows whatever is being presented
+  put(t.x + t.y - 1.2, () => { if (!['gather', 'review', 'demo'].includes(S.phase)) return;
+    box(t.x + 0.1, t.y - 1.1, 1.8, 0.1, 24, '#2f3545', '#222a3a', '#1b2230', 10);
+    if (S.screen) { const [x, y] = iso(t.x + 0.4, t.y - 1.0, 28); g.fillStyle = S.screen.color; g.fillRect(x, y, 16, 8); g.fillStyle = S.screen.test === 'ok' ? '#5dff8a' : '#bbb'; g.fillRect(x + 4, y + 12, 10, 3); } });
+  for (const w of workers) if (!w.hidden) put(w.x + w.y + (w.mode === 'nap' ? 1.4 : 0.6), () => person(w));
+  put(R.COLS + R.ROWS + 6, cat);
+  for (let n = 0; n < 6; n++) {
+    const [x, y] = houseAt(n), wall = ['#fff1d6', '#e6f0ff', '#ffe3e3'][n % 3], roof = ['#c9594a', '#4f78b5', '#5a9a6a'][n % 3];
+    put(x + y + 1.4, () => {
+      box(x - 0.7, y + 0.35, 1.4, 0.9, 11, wall, wall, '#d8ccb4');
+      box(x - 0.8, y + 0.28, 1.6, 1.04, 3, roof, roof, '#00000066', 11);
+      box(x - 0.55, y + 0.45, 1.1, 0.7, 3, roof, roof, '#00000066', 14);
+      box(x - 0.15, y + 1.25, 0.3, 0.02, 7, '#8a5a33', '#8a5a33', '#6b4526');
+    });
+  }
+  return list.sort((a, b) => a.depth - b.depth);
+}
+
+const at = (node, x, y) => { node.style.left = `${x / R.W * 100}%`; node.style.top = `${y / R.H * 100}%`; layer.append(node); };
+function draw() {
+  drawShell();
+  for (const t of things()) t.draw();
+  for (const b of bits) {
+    g.fillStyle = b.color;
+    if ('px' in b) g.fillRect(b.px + Math.sin(b.t * 4 + b.sway) * 7, b.py + b.vy * b.t, 3, b.t * 8 % 2 < 1 ? 5 : 2);
+    else { const [x, y] = iso(b.x, b.y, 14); g.fillRect(x + b.dx * b.t, y + b.dy * b.t + 40 * b.t * b.t, 3, 3); }
+  }
+  {
+    const { Nx, Cx, Ny } = R;
+    poly([iso(R.Yx, 0, 52), iso(R.COLS, 0, 52), iso(R.COLS, 0), iso(R.COLS, R.Ny), iso(R.Yx, R.Ny), iso(R.Yx, R.Ny, 14)], 'rgba(8,12,44,0.55)');
+    const [lx, ly] = iso(R.Yx + 0.3, 0.4, 20);
+    g.fillStyle = 'rgba(255,214,120,0.25)'; g.beginPath(); g.arc(lx, ly, 14, 0, 7); g.fill();
+    g.fillStyle = '#ffd678'; g.fillRect(lx - 2, ly - 2, 4, 4);
+  }
+  if (S.rain > S.clock) {
+    g.fillStyle = '#3d6fb066';
+    for (let i = 0; i < 260; i++) g.fillRect((i * 97 + Math.floor(S.clock * 60)) % R.W, (i * 53 + Math.floor(S.clock * 420)) % R.H, 1, 6);
+  }
+  const dark = skyAt(S.min)[2];
+  if (dark > 0) {
+    g.fillStyle = S.min > 12 * 60 && S.min < 19 * 60 ? `rgba(255,120,40,${dark})` : `rgba(16,24,70,${dark})`;
+    g.fillRect(0, 0, R.W, R.H);
+  }
+  if (S.min >= 17 * 60 + 30 || S.min < 7 * 60) for (let n = 0; n < 6; n++) { const [x, y] = houseAt(n), [px, py] = iso(x - 0.35, y + 1.3, 6); g.fillStyle = '#ffe98a'; g.fillRect(px - 2, py - 4, 4, 4); g.fillRect(px + 8, py + 1, 4, 4); }
+  layer.replaceChildren();
+  $('clock').textContent = `${S.day}日目 ${hhmm(S.min)}`;
+  for (const [text, [x, y]] of [...TEAMS.map((T, i) => [`${T.key} ${T.name}チーム`, iso(boardX(i) + 1.9, 0, 54)]), ['成果の棚', iso(0.5, 5.1, 40)], ['応接', iso(reception(0)[0] + 1.6, R.ROWS - 0.4, -4)], ['会議室', iso(R.Hx + 3.4, R.ROWS - 0.6, 6)], ['プロジェクトルーム', iso(2.6, R.Wy - 0.7, 8)], ['廊下', iso(15.8, R.Wy + 0.8, 4)], [`エレベーター（3階に${holders.filter(h => h.upstairs).length}人）`, iso(0.2, R.Wy + 0.8, 46)], ['玄関', iso(R.Mx + 0.8, R.ROWS + 0.4, 4)], ['公園', iso(20, R.ROWS + 1.6, 20)], [`客先へ →（訪問中 ${atClient()}人）`, iso(R.COLS - 1.6, R.ROWS + 1.9, 14)], ['バス停', iso(19.9, R.ROWS + 3.85, 36)], ['仮眠室（3台）', iso(R.Yx + 3.3, 0.1, 22)], ['中庭', iso(21.2, 3.4, 4)], ['カフェ', iso(R.Cx + 3.6, R.ROWS - 0.15, 0)], ['リフレッシュルーム', iso(29.4, R.Wy - 0.1, 2)], ['コーヒーマシン', iso(R.coffee[0], R.coffee[1] - 0.6, 40)], ['みんなの家', iso(6, R.ROWS + 3.4, 14)]])
+    at(el('div', 'label', text), x, y);
+  // few bubbles at a time so a big team stays readable; calls for you are never dropped
+  let quiet = 0, moods = 0;
+  for (const w of workers) {
+    if (w.hidden) continue;
+    const [x, y] = iso(w.x, w.y);
+    if (w.say && (w.say.alert || w.say.talk || (w.say.mood ? moods++ < 3 : quiet++ < 4))) at(el('div', w.say.alert ? 'bubble alert' : 'bubble', w.say.text), x, y - 27);
+    if (S.tag && S.tag.i === w.i && S.tag.until > S.clock) {
+      const tag = el('div', 'tag', `${w.name}（${TEAMS[teamOf(w.i)].name}チームの開発者）`); tag.append(el('div', '', '部門: 開発部'));
+      tag.append(el('div', '', w.item ? `担当: ${w.item.id} ${w.item.title}` : '担当: なし'), el('div', '', w.item && w.doing ? `今: ${w.doing}` : w.mode === 'show' ? '今: 発表中' : w.mode ? '今: ひと休み（飾りの動き）' : '今: 手が空いています'));
+      at(tag, x, y - (w.say ? 40 : 27));
+    }
+  }
+  { let talking = 0;
+    for (const p of [me, ...pos.slice(1)]) {
+      if (p.hidden || (p.party && !p.say)) continue;
+      const [x, y] = iso(p.x, p.y);
+      at(el('div', 'label', p === me ? `あなた ${p.name}（A の PO）` : `${p.name}（${TEAMS[p.team].key} の PO）`), x, y - 35);
+      if (p.say) at(el('div', p === me ? 'bubble alert' : 'bubble', p.say.text), x, y - 46);
+    }
+    for (const h of [...visitors, ...holders]) if (!h.hidden && h.say && (h.say.talk || talking++ < 4)) { const [x, y] = iso(h.x, h.y); at(el('div', 'bubble', h.say.text), x, y - 27); }
+    for (const v of visitors) if (!v.hidden) { const [x, y] = iso(v.x, v.y); at(el('div', 'label', `${v.name}（社外）`), x, y + 12); }
+    if (S.who && S.who.until > S.clock && !S.who.h.hidden) { const h = S.who.h, [x, y] = iso(h.x, h.y);
+      const tag = el('div', 'tag', `${h.name}（${deptOf(h).name}・${deptOf(h).title}）`); tag.append(el('div', '', `仕事: ${deptOf(h).duty}`)); tag.append(el('div', '', `今: ${h.doing || '自分の仕事'}（飾りの動き）`)); at(tag, x, y - 30); }
+  }
+  if (NAMES_ON) for (const w of [...workers, ...holders]) if (!w.hidden && !(w.mode === 'nap' && !w.moving) && (!w.party || w.say)) { const [x, y] = iso(w.x, w.y); at(el('div', 'label who', w.name), x, y + 10); }
+  for (const car of S.cars) { const [x, y] = iso(car.x + CARS[car.kind].len / 2, laneY(car.dir) + 0.9, -3); at(el('div', 'label', car.commute ? '通勤バス' : CARS[car.kind].name), x, y + 8); }
+  { const c = S.cat, [x, y] = iso(c.x, c.y, c.z);
+    at(el('div', 'label who', 'Coco'), x, y + 10);
+    if (c.text) at(el('div', 'bubble', c.text), x, y - 20);
+    if (S.catTag > S.clock) { const tag = el('div', 'tag', 'Coco（猫）'); tag.append(el('div', '', `今: ${CAT_NAMES[c.act] || 'のんびり'}`)); at(tag, x, y - 34); }
+    if (S.typing && S.typing.until > S.clock) { const d = R.desks[S.typing.desk], [kx, ky] = iso(d.x + 0.9, d.y + 0.5, 36); at(el('div', 'bubble alert', 'kkkkkkjjj;;;;'.slice(0, 4 + Math.floor((S.clock * 8) % 9))), kx, ky); }
+  }
+  if (S.poTag && S.poTag.until > S.clock && !S.poTag.p.hidden) { const p = S.poTag.p, [x, y] = iso(p.x, p.y);
+    const tag = el('div', 'tag', `${p.name}（${TEAMS[p.team].name}チームの PO）`); tag.append(el('div', '', '部門: プロダクト企画部'), el('div', '', `今: ${p.doing || '仕事中'}`)); at(tag, x, y - 52); }
+  for (const p of pops.slice(-10)) {
+    const [x, y] = iso(p.x, p.y);
+    const n = el('div', 'pop', p.text); n.style.color = p.color; n.style.opacity = p.t > 0.8 ? (1.1 - p.t) / 0.3 : 1;
+    at(n, x + 12, y - 20 - p.t * 18);
+  }
+}
+
+cv.addEventListener('click', e => {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * R.W, y = (e.clientY - r.top) / r.height * R.H;
+  const hit = workers.find(w => { const [px, py] = iso(w.x, w.y); return !w.hidden && Math.abs(x - px) < 10 && y > py - 30 && y < py + 4; });
+  S.tag = hit ? { i: hit.i, until: S.clock + 4 } : null;
+  { const p = pos.find(o => { const [px, py] = iso(o.x, o.y); return !o.hidden && Math.abs(x - px) < 10 && y > py - 30 && y < py + 4; }); S.poTag = p ? { p, until: S.clock + 4 } : null; }
+  { const [cx, cy] = iso(S.cat.x, S.cat.y, S.cat.z); if (Math.abs(x - cx) < 12 && y > cy - 22 && y < cy + 5) S.catTag = S.clock + 4; }
+  { const h = holders.find(o => { const [px, py] = iso(o.x, o.y); return !o.hidden && Math.abs(x - px) < 10 && y > py - 30 && y < py + 4; }); S.who = h ? { h, until: S.clock + 4 } : null; }
+  { const [px, py] = iso(me.x, me.y); if (Math.abs(x - px) < 10 && y > py - 30 && y < py + 4) iSay(`今: ${me.doing}（飾りの動き）`); }
+});
+function choices(id, values, get, set) {
+  const draw = () => $(id).replaceChildren(...values.map(v => {
+    const b = button(String(v), () => { set(v); draw(); reset(); }, true); b.setAttribute('aria-pressed', get() === v); return b;
+  }));
+  draw();
+}
+$('reroll').onclick = () => { SIZES = draw3to7(); PEOPLE = SIZES[0] + SIZES[1] + SIZES[2]; reset(); };
+choices('amount', [6, 12, 24], () => AMOUNT, v => { AMOUNT = v; });
+let rate = 1, paused = false, last = performance.now();
+$('speed').onclick = e => { rate = rate === 1 ? 2 : 1; e.target.setAttribute('aria-pressed', rate === 2); };
+$('pause').onclick = e => { paused = !paused; e.target.setAttribute('aria-pressed', paused); };
+$('again').onclick = reset;
+$('names').onclick = () => { NAMES_ON = !NAMES_ON; $('names').setAttribute('aria-pressed', NAMES_ON); };
+$('auto').onclick = () => { AUTO = !AUTO; $('auto').setAttribute('aria-pressed', AUTO); S.autoKey = null; render(); };
+$('look').onclick = () => { LOOK = (LOOK + 1) % MY_LOOKS.length; Object.assign(me, MY_LOOKS[LOOK]); };
+$('add').onclick = addItem;
+addEventListener('resize', () => { $('stage').style.maxWidth = `${Math.max(1040, (innerHeight - 262) * R.W / R.H)}px`; });
+
+let shown = '';
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!paused) update(dt * rate);
+  const sig = current().map(t => t.state + !!t.bad).join();
+  if (sig !== shown) { shown = sig; renderBoard(); }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+reset();
+// ?shot=work|party for screenshots, ?shot=all plays the whole run by pressing the first button
+const scene = q.get('shot');
+if (scene) {
+  const first = () => $('desk').querySelector('button');
+  if (scene === 'all') {
+    let n = 0;
+    for (; n < 60000 && S.phase !== 'end'; n++) { update(0.05); if (n % 10 === 0 && first()) first().click(); }
+    document.title = `RESULT p=${PEOPLE} n=${AMOUNT} phase=${S.phase} accepted=${S.shelf.length} steps=${n}`;
+  } else if (scene === 'soak') {
+    const seen = new Set(); let visits = 0, was = 0;
+    for (let i = 0; i < 6000; i++) { update(0.05); holders.forEach(h => seen.add(h.doing)); const now = visitors.filter(v => !v.hidden).length; if (now > was) visits += now - was; was = now; if (i % 500 === 0) draw(); }
+    document.title = `SOAK visits=${visits} doing=${[...seen].filter(Boolean).join('/')}`;
+  } else if (scene === 'words') {
+    const sample = new Set();
+    for (let i = 0; i < 20000; i++) sample.add([monologue(), askAbout(any(TOPIC_WORDS)), replyAbout(any(TOPIC_WORDS))][i % 3]);
+    document.title = `WORDS topics=${TOPIC_WORDS.length} unique=${new Set(TOPIC_WORDS).size} variety=${VARIETY} sample=${sample.size}/20000 e.g. ${monologue()} / ${askAbout('猫')} / ${replyAbout('猫')}`;
+  } else if (scene === 'commute' || scene === 'arrived') {
+    for (let i = 0; i < (scene === 'commute' ? 75 : 260); i++) update(0.05);
+    const all = [...workers, ...pos, ...holders];
+    document.title = `COMMUTE total=${all.length} atHome=${all.filter(o => o.hidden).length} napping=${all.filter(o => o.mode === 'nap').length}`;
+  } else if (scene === 'start') {
+    const before = [...workers, ...pos, ...holders].filter(o => o.hidden).length + '/' + (PEOPLE + 13);
+    document.title = `START atHome=${before}`;
+  } else if (scene === 'auto') {
+    let n = 0;
+    for (; n < 200000 && S.n < 6; n++) update(0.05);
+    const all = S.journal.join(' ');
+    document.title = `AUTO sprint=${S.n} accepted=${S.shelf.length} rules=${S.rules.length} steps=${n} hasAccept=${all.includes('受け入れ')} hasReturn=${all.includes('差し戻し')} events=${[...S.seen].join('/')} variety=${VARIETY} unique=${new Set(TOPIC_WORDS).size}/${TOPIC_WORDS.length}`;
+  } else if (scene === 'day2') {
+    const log = []; let n = 0; const seen = new Set();
+    const mark = (name, cond) => { if (!seen.has(name) && cond) { seen.add(name); const all = everyone(); log.push(`${name}[${S.day}日 ${hhmm(S.min)} home=${all.filter(o => o.hidden).length}/${all.length} sprint=${S.n}]`); } };
+    for (; n < 100000 && !(S.day === 3 && S.min > 11 * 60); n++) {
+      update(0.05);
+      mark('d1-11h', S.day === 1 && S.min >= 11 * 60); mark('d1-20h', S.day === 1 && S.min >= 20 * 60);
+      mark('d2-11h', S.day === 2 && S.min >= 11 * 60); mark('d3-11h', S.day === 3 && S.min >= 11 * 60);
+    }
+    document.title = `DAYS ${log.join(' ')} accepted=${S.shelf.length}`;
+  } else if (scene === 'traffic') {
+    const seen = new Set(); let overlaps = 0, most = 0;
+    for (let i = 0; i < 4000; i++) {
+      update(0.05);
+      S.cars.forEach(c => seen.add(CARS[c.kind].name)); most = Math.max(most, S.cars.length);
+      for (const a of S.cars) for (const b of S.cars) if (a !== b && a.dir === b.dir && a.x <= b.x && a.x + CARS[a.kind].len > b.x + 0.01) overlaps++;
+    }
+    for (let i = 0; i < 40; i++) update(0.05);
+    $('banner').style.display = 'none';
+    document.title = `TRAFFIC kinds=${[...seen].join('/')} most=${most} overlaps=${overlaps}`;
+  } else if (scene === 'names') {
+    for (let i = 0; i < 600; i++) update(0.05);
+    const all = [...workers, ...pos, ...holders, ...visitors].map(o => o.name);
+    document.title = `NAMES people=${all.length} unique=${new Set(all).size} missing=${all.filter(n => !n).length} dev=${workMutter(workers[0])} / po=${workMutter(pos[1])} / sh=${workMutter(holders[7])}`;
+    $('banner').style.display = 'none';
+  } else if (scene === 'bus') {
+    let nightMost = 0, daySum = 0, dayN = 0, passed = 0, stuck = 0; const seen = new Set(); let was = 0, nightSince = null;
+    for (let i = 0; i < 200000 && !(S.day === 3 && S.min > 11 * 60); i++) {
+      update(0.05);
+      S.passers.forEach(p => { if (!seen.has(p)) { seen.add(p); passed++; } });
+      if (night()) { nightSince = nightSince ?? S.clock; if (S.clock - nightSince > 14) nightMost = Math.max(nightMost, S.cars.length); } else nightSince = null;
+      if (S.min >= 10 * 60 && S.min < 17 * 60) { daySum += S.cars.length; dayN++; }
+    }
+    stuck = riders().length;
+    document.title = `BUS alighted=${S.alighted} boarded=${S.boarded} passers=${passed} dayAverage=${(daySum / dayN).toFixed(1)} nightMost=${nightMost} stillWaiting=${stuck}`;
+  } else if (scene === 'commute-bus') {
+    for (let i = 0; i < 40000 && !(S.min >= 18 * 60 + 25); i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'client') {
+    let n = 0, sh = 0, po = 0; const who = new Set();
+    for (let i = 0; i < 300000 && !(S.day === 3 && S.min > 17 * 60); i++) {
+      update(0.05);
+      if (S.min >= 10 * 60 && S.min < 16 * 60 + 30) {
+        n++;
+        holders.forEach(h => { if (h.gone && h.doing === '客先訪問') { sh++; who.add(h.name); } });
+        pos.forEach(p => { if (p.gone && p.doing === '客先訪問') { po++; who.add(p.name); } });
+      }
+    }
+    document.title = `CLIENT stakeholdersAway=${(sh / n).toFixed(1)}/10 posAway=${(po / n).toFixed(1)}/3 peopleWhoWent=${who.size}/13`;
+  } else if (scene === 'mutter') {
+    let wrong = 0; const samples = [];
+    for (const h of holders) {
+      const [things] = DEPT_TALK[h.role];
+      for (let i = 0; i < 200; i++) { const line = mutter(h); if (!things.some(t => line.startsWith(t))) wrong++; }
+      if (!samples.some(x => x.startsWith(deptOf(h).name))) samples.push(`${deptOf(h).name}:${workMutter(h)}`);
+    }
+    document.title = `MUTTER offDepartment=${wrong} ${samples.join(' / ')}`;
+  } else if (scene === 'social') {
+    let nights = 0, was = false, rainDays = [], lastRain = 0, worked = 0, holdersAtParty = 0; const lines = new Set(); let seatedMost = 0, shot = '';
+    for (let i = 0; i < 700000 && S.day < 16; i++) {
+      update(0.05);
+      if (S.rain > S.clock && S.rain !== lastRain) { lastRain = S.rain; rainDays.push(S.day); }
+      if (S.party) {
+        if (workers.some(w => w.item)) worked++;
+        seatedMost = Math.max(seatedMost, members().filter(o => o.party && o.sit && !o.moving).length);
+        holdersAtParty = Math.max(holdersAtParty, holders.filter(h => h.party).length);
+        for (const o of members()) if (o.say && o.say.talk) lines.add(o.say.text);
+      }
+    }
+    const work = [...lines].filter(t => t.includes('今日は')).slice(0, 3).join(' / ');
+    document.title = `SOCIAL days=15 parties=${S.parties} seatedMost=${seatedMost}/${members().length} workDuringParty=${worked} rainDays=${rainDays.join(',')} partyLines=${lines.size} e.g. ${work}`;
+  } else if (scene === 'party-shot') {
+    for (let i = 0; i < 200000 && !S.party; i++) update(0.05);
+    for (let i = 0; i < 300; i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'refresh') {
+    let nap = 0;
+    for (let i = 0; i < 200000 && !(S.day === 3 && S.min > 11 * 60); i++) { update(0.05); if (workers.some(w => w.item && (w.mode === 'pong' || w.mode === 'sofa' || w.mode === 'massage'))) nap++; }
+    document.title = `REFRESH games=${S.games} relaxed=${S.relaxed} whileHoldingTicket=${nap}`;
+  } else if (scene === 'refresh-shot') {
+    update(0.05); S.min = 11 * 60;
+    workers.forEach((w, i) => { w.hidden = false; w.x = R.Nx + 3; w.y = R.Wy - 0.5; w.steps = [wait(99)]; });
+    workers[0].steps = pingpong(workers[0]) || [wait(99)];
+    workers.slice(2, 9).forEach(w => { w.steps = relax(w) || [wait(99)]; });
+    for (let i = 0; i < 100; i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'seats') {
+    const dev = R.desks.map(d => `${d.x.toFixed(1)},${d.y.toFixed(1)}`), mine = [0, 1, 2].map(t => poDesk(t));
+    const clash = mine.filter(d => dev.includes(`${d.x.toFixed(1)},${d.y.toFixed(1)}`)).length;
+    document.title = `SEATS sizes=${SIZES} poDesks=${mine.map(d => `${d.x.toFixed(1)},${d.y.toFixed(1)}`).join(' ')} overlapWithDevelopers=${clash} insideRoom=${mine.every(d => d.y + 0.75 < R.Wy && d.x + 1.4 < R.Nx)}`;
+  } else if (scene === 'yard') {
+    let bench = 0, hammock = 0, naps = 0, out = 0, was = new Set();
+    for (let i = 0; i < 300000 && !(S.day === 4 && S.min > 11 * 60); i++) {
+      update(0.05);
+      for (const o of [...workers, ...pos]) { const k = o.mode === 'bench' || o.mode === 'hammock' ? o.mode : null; if (k && !was.has(o)) { if (k === 'bench') bench++; else hammock++; was.add(o); } if (!k) was.delete(o); }
+      if (S.cat.pose === 'sleep') naps++;
+      if (S.cat.x < 0.5 || S.cat.x > R.Nx - 0.2 || S.cat.y < 0.5 || S.cat.y > R.Wy) out++;
+    }
+    document.title = `YARD bench=${bench} hammock=${hammock} catNaps=${naps > 0} catOutsideRoom=${out}`;
+  } else if (scene === 'yard-shot') {
+    update(0.05); S.min = 11 * 60;
+    const spots = RELAX();
+    workers.forEach((w, i) => { w.hidden = false; w.x = 19.6; w.y = R.Wy + 0.8; w.steps = [wait(99)]; });
+    spots.map((p, n) => [p, n]).filter(([p]) => p.outdoors).forEach(([p], k) => { const w = workers[k]; w.steps = [walk(p.x, p.y), act(o => { o.mode = p.mode; o.sit = true; o.away = false; }), wait(99)]; });
+    for (let i = 0; i < 100; i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'cat') {
+    let n = 0, asleep = 0, out = 0;
+    for (; n < 600000 && !(S.day === 12 && S.min > 11 * 60); n++) {
+      update(0.05);
+      const c = S.cat;
+      if (c.pose === 'sleep' || c.pose === 'belly') asleep++;
+      if (c.x < 0.3 || c.x > R.Nx - 0.1 || c.y < 0.3 || c.y > R.Wy) out++;
+      if (n % 5000 === 0) draw();
+    }
+    document.title = `CAT kinds=${Object.keys(S.catDid).length}/${Object.keys(CAT_NAMES).length} asleep=${Math.round(asleep / n * 100)}% outOfRoom=${out} missing=${Object.keys(CAT_NAMES).filter(k => !S.catDid[k]).join(',')}`;
+  } else if (scene === 'cat-shot') {
+    update(0.05); S.min = 11 * 60;
+    workers.forEach((w, i) => { w.hidden = false; [w.x, w.y] = seatOf(i); w.sit = true; w.steps = [wait(99)]; w.item = current()[0]; });
+    S.cat.plan = CAT_ACTS.keyboard(); S.cat.act = 'keyboard';
+    for (let i = 0; i < 200 && !S.typing; i++) update(0.05);
+    for (let i = 0; i < 34; i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'standup') {
+    const held = [], lines = new Set(); let early = 0, was = false;
+    for (let i = 0; i < 400000 && !(S.day === 4 && S.min > 11 * 60); i++) {
+      update(0.05);
+      if (S.standup && !was) held.push(`${S.day}日 ${hhmm(S.min)}`);
+      was = !!S.standup;
+      if (S.standup) { if (workers.some(w => w.item)) early++; for (const t of S.standup) for (const o of t.group) if (o.say && o.say.talk) lines.add(o.say.text); }
+    }
+    document.title = `STANDUP held=${held.join(', ')} workDuringStandup=${early} sprint=${S.n} accepted=${S.shelf.length} lines=${lines.size} e.g. ${[...lines].filter(t => t.startsWith('昨日は：「')).slice(0, 1)} / ${[...lines].filter(t => t.startsWith('今日は：「')).slice(0, 1)}`;
+  } else if (scene === 'standup-shot') {
+    for (let i = 0; i < 200000 && !S.standup; i++) update(0.05);
+    for (let i = 0; i < 150; i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'labels') {
+    for (let i = 0; i < 200; i++) update(0.05);
+    draw();
+    const shown = [...layer.children].map(n => n.textContent).filter(t => /部$|部（|部門/.test(t) && !t.includes('部屋'));
+    document.title = `LABELS departmentNamesOnMap=${shown.length} ${shown.join(',')}`;
+  } else if (scene === 'vary') {
+    const seen = new Set(); let bubbles = 0, was = new Map();
+    for (let i = 0; i < 400000 && !(S.day === 3 && S.min > 11 * 60); i++) {
+      update(0.05);
+      if (i % 4 === 0) for (const o of [...workers, ...pos, ...holders, ...visitors]) if (o.say && was.get(o) !== o.say) { was.set(o, o.say); bubbles++; seen.add(o.say.text); }
+    }
+    const repeat = Object.keys(VARIANTS).slice(0, 30).filter(k => { let last = vary(k); for (let i = 0; i < 40; i++) { const next = vary(k); if (next === last) return true; last = next; } return false; }).length;
+    document.title = `VARY scenes=${Object.keys(VARIANTS).length} phrasings=${Object.values(VARIANTS).reduce((a, v) => a + v.length, 0)} shown=${bubbles} different=${seen.size} sameTwiceInARow=${repeat}`;
+  } else if (scene === 'value') {
+    let n = 0, voiceDone = 0, mostRules = 0;
+    for (; n < 900000 && !(S.day === 12 && S.min > 11 * 60); n++) { update(0.05); mostRules = Math.max(mostRules, S.rules.length); }
+    voiceDone = S.shelf.filter(t => t.from).length;
+    renderValue();
+    document.title = `VALUE days=12 sprints=${S.n} accepted=${S.shelf.length} voices=${S.made} voiceTicketsDelivered=${voiceDone} peerReviews=${S.peers} timeUp=${S.timeboxes} capacity=${S.capacity} outcomes=${S.outcome} delivered=${S.delivered} rules=${S.rules.join('/')}`;
+  } else if (scene === 'value-shot') {
+    for (let i = 0; i < 300000 && !(S.day >= 4 && S.min > 11 * 60 && S.made >= 2); i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'speed') {
+    const sum = { fast: [0, 0], normal: [0, 0] }; let overlaps = 0;
+    for (let i = 0; i < 200000 && !(S.day === 4 && S.min > 11 * 60); i++) {
+      const before = new Map(S.cars.filter(c => !c.commute).map(c => [c, c.x]));
+      update(0.05);
+      const key = S.fast ? 'fast' : 'normal';
+      for (const [car, x] of before) if (S.cars.includes(car)) { sum[key][0] += Math.abs(car.x - x) / CARS[car.kind].speed; sum[key][1] += 0.05; }
+      for (const a of S.cars) for (const b of S.cars) if (a !== b && a.dir === b.dir && a.x <= b.x && a.x + CARS[a.kind].len > b.x + 0.01) overlaps++;
+    }
+    document.title = `SPEED normal=${(sum.normal[0] / sum.normal[1]).toFixed(2)}x fastNight=${(sum.fast[0] / sum.fast[1]).toFixed(2)}x overlaps=${overlaps}`;
+  } else if (scene === 'moved') {
+    let repeats = 0, days = 0, before = S.deskAt, day = S.deskDay;
+    for (let i = 0; i < 400000 && days < 8; i++) {
+      update(0.05);
+      if (S.deskDay !== day) { repeats += S.deskAt.filter((desk, k) => desk === before[k]).length; before = S.deskAt; day = S.deskDay; days++; }
+    }
+    const wide = R.desks.every(d => d.x + 1.85 < R.Nx && d.y + 1.0 < R.Wy);
+    document.title = `MOVED days=${days} sameSeatAsYesterday=${repeats} desks=${R.desks.length} people=${PEOPLE + 3} allInsideRoom=${wide}`;
+  } else if (scene === 'free') {
+    const days = []; let clash = 0, mixed = 0, checks = 0;
+    for (let i = 0; i < 200000 && S.day < 5; i++) {
+      update(0.05);
+      if (days.length < S.day) days.push(S.deskAt.join(','));
+      if (new Set(S.deskAt).size !== PEOPLE + 3) clash++;
+      if (i % 400 === 0) {
+        // does any row of desks hold more than one team?
+        checks++;
+        const byRow = {};
+        workers.forEach((w, k) => (byRow[R.desks[S.deskAt[k]].y] = byRow[R.desks[S.deskAt[k]].y] || new Set()).add(teamOf(k)));
+        if (Object.values(byRow).some(set => set.size > 1)) mixed++;
+      }
+    }
+    document.title = `FREE desks=${R.desks.length} people=${PEOPLE + 3} sharedDesk=${clash} differentLayoutEachDay=${new Set(days).size}/${days.length} mixedTeamRows=${mixed}/${checks}`;
+  } else if (scene === 'curfew') {
+    let late = 0, nights = 0, was = S.phase, tally = '', carried = 0, atNine = 0; const seen = new Set();
+    for (let i = 0; i < 300000 && !(S.day === 4 && S.min > 11 * 60); i++) {
+      update(0.05);
+      const closed = S.min >= 18 * 60 + 2 || S.min < 8 * 60 + 30;
+      const now = JSON.stringify(S.tally);
+      if (closed && (S.phase !== 'night' || workers.some(w => w.item) || (tally && now !== tally))) late++;
+      tally = closed ? now : '';
+      if (S.phase === 'night' && was !== 'night') { nights++; seen.add(S.held); }
+      was = S.phase;
+      current().forEach(t => { if (t.carried) carried = Math.max(carried, 1); });
+    }
+    document.title = `CURFEW violations=${late} nights=${nights} heldPhases=${[...seen].join('/')} sprint=${S.n} accepted=${S.shelf.length} home20=${everyone().length}`;
+  } else if (scene === 'holders') {
+    const doingSet = new Map();
+    for (let i = 0; i < 200000 && !(S.day === 3 && S.min > 11 * 60); i++) {
+      update(0.05);
+      if (i % 20 === 0) for (const h of holders) if (!h.hidden || h.upstairs) doingSet.set(h.doing, (doingSet.get(h.doing) || 0) + 1);
+    }
+    const per = {}; S.casual.forEach(k => { per[k] = (per[k] || 0) + 1; });
+    const total = [...doingSet.values()].reduce((a, b) => a + b, 0);
+    document.title = `HOLDERS maxChatPerPersonPerDay=${Math.max(0, ...Object.values(per))} chats=${S.casual.length} seen=${[...S.seen].filter(k => ['商談', '打ち合わせ'].includes(k)).join('/')} share=${[...doingSet].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k}:${Math.round(v / total * 100)}%`).join(' ')}`;
+  } else if (scene === 'floor') {
+    let samples = 0, up = 0, most = 0;
+    for (let i = 0; i < 200000 && !(S.day === 2 && S.min > 17 * 60); i++) {
+      update(0.05);
+      if (S.min >= 10 * 60 && S.min < 17 * 60) { const n = holders.filter(h => h.upstairs).length; samples++; up += n; most = Math.max(most, n); }
+    }
+    document.title = `FLOOR average=${(up / samples).toFixed(1)}/10 most=${most} stuck=${holders.filter(h => h.upstairs && !h.hidden).length}`;
+  } else if (scene === 'cafe') {
+    update(0.05);
+    workers.slice(0, 9).forEach((w, i) => { leave(w); w.hidden = false; w.x = R.Nx + 3; w.y = R.Wy - 0.5; w.steps = cafe(w, i % 2 ? 'eat' : 'coffee', 40) || [wait(99)]; });
+    for (let i = 0; i < 90; i++) update(0.05);
+    const seated = [...Array(SEATS).keys()].filter(n => sitting(n) && !sitting(n).moving);
+    document.title = `CAFE seated=${seated.length}/24 people=${new Set(seated.map(sitting)).size} talking=${seated.filter(n => sitting(n).chat).length}`;
+    $('banner').style.display = 'none';
+  } else if (scene === 'rally') {
+    for (let i = 0; i < 4000; i++) update(0.05);
+    const lengths = Array.from({ length: 300 }, () => chatScript().length);
+    document.title = `RALLY lines=${Math.min(...lengths)}-${Math.max(...lengths)} longestShown=${S.longestRally} sample=${chatScript().map(([mine, t]) => (mine ? 'A:' : 'B:') + t).join(' / ')}`;
+  } else if (scene === 'walls') {
+    const last = new Map(); let crossed = 0, moves = 0; const bad = new Set();
+    const solid = (a, b) => {
+      const ra = roomOf(a[0], a[1]), rb = roomOf(b[0], b[1]);
+      if (ra === rb) return false;
+      const D = doors(), room = ra === 'hall' ? rb : ra, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      if ((ra === 'nap' && rb === 'yard') || (ra === 'yard' && rb === 'nap')) return Math.hypot(mx - D.nap[0][0], my - R.Ny) > 1.0;
+      if (ra !== 'hall' && rb !== 'hall') return true;
+      const [i, h] = D[room], cx = (i[0] + h[0]) / 2, cy = (i[1] + h[1]) / 2;
+      return Math.hypot(mx - cx, my - cy) > 1.0;
+    };
+    for (let n = 0; n < 30000 && S.phase !== 'end'; n++) {
+      update(0.05);
+      for (const w of [...workers, ...pos, ...holders, ...visitors]) {
+        const p = last.get(w);
+        if (p && !w.hidden && Math.hypot(w.x - p[0], w.y - p[1]) < 0.6) { moves++; if (solid(p, [w.x, w.y])) { crossed++; bad.add(`${roomOf(...p)}>${roomOf(w.x, w.y)}@${w.x.toFixed(1)},${w.y.toFixed(1)}`); } }
+        last.set(w, [w.x, w.y]);
+      }
+      if (n % 10 === 0 && n > 100 && first()) first().click();
+    }
+    document.title = `WALLS phase=${S.phase} moves=${moves} throughWalls=${crossed} ${[...bad].slice(0, 6).join(' ')}`;
+  } else if (scene === 'nap') {
+    update(0.05);
+    workers.forEach(w => { w.steps = breakSteps(w, 'nap'); });
+    pos.forEach(p => { p.steps = napPO(p) || []; });
+    for (let i = 0; i < 130; i++) update(0.05);
+    const asleep = [...workers, ...pos].filter(w => w.mode === 'nap'), beds = new Set(asleep.map(w => w.bedN));
+    document.title = `NAP asleep=${asleep.length} beds=${beds.size} of 3`;
+  } else if (scene === 'evening') {
+    for (let i = 0; i < 40000 && !(S.min >= 18 * 60 + 8); i++) update(0.05);
+    $('banner').style.display = 'none';
+  } else if (scene === 'day') { startSprint(); for (let i = 0; i < 420; i++) { update(0.05); if (i % 10 === 0 && S.asks.length) first().click(); } $('banner').style.display = 'none'; }
+  else if (scene === 'prep' || scene === 'demo' || scene === 'flow') {
+    startSprint(); const seen = [];
+    for (let i = 0; i < 60000 && S.phase !== 'review'; i++) { update(0.05); if (i % 10 === 0 && S.asks.length) first().click(); }
+    for (let i = 0; i < 40; i++) update(0.05);
+    const t = current()[0]; decide([t], false); decide(current().filter(x => !x.verdict), true);
+    if (scene === 'flow') {
+      for (let i = 0; i < 3000 && S.phase !== 'retro'; i++) { if (seen[seen.length - 1] !== S.phase) seen.push(S.phase); update(0.05); }
+      document.title = `FLOW ${seen.join(' > ')} > ${S.phase} holders=${holders.length}`;
+    } else if (scene === 'prep') { for (let i = 0; i < 130; i++) update(0.05); }
+    else { for (let i = 0; i < 3000 && !(S.phase === 'demo' && client.say); i++) update(0.05); update(0.05); }
+    $('banner').style.display = 'none';
+  } else if (scene === 'said') {
+    startSprint(); const out = [];
+    for (let i = 0; i < 60000 && !S.asks.length; i++) update(0.05);
+    first().click(); update(0.05); out.push(me.say && me.say.text);
+    for (let i = 0; i < 60000 && S.phase !== 'review'; i++) update(0.05);
+    first().click(); update(0.05); out.push(me.say && me.say.text);
+    document.title = `SAID ${out.join(' | ')}`;
+  } else if (['guest', 'phone', 'mate'].includes(scene)) {
+    me.turn = { guest: 1, phone: 2, mate: 3 }[scene]; me.steps = []; me.context = 'free';
+    for (let i = 0; i < { guest: 100, phone: 20, mate: 90 }[scene]; i++) update(0.05);
+  } else if (scene === 'break') { for (let i = 0; i < 130; i++) update(0.05); }
+  else {
+    startSprint();
+    if (scene === 'review') { for (let i = 0; i < 60000 && S.phase !== 'review'; i++) { update(0.05); if (i % 10 === 0 && S.asks.length) first().click(); } for (let i = 0; i < 60; i++) update(0.05); $('banner').style.display = 'none'; }
+    else if (scene === 'lunch') { for (let i = 0; i < 60000 && !(S.phase === 'plan' && S.n === 2); i++) { update(0.05); if (i % 10 === 0 && (S.asks.length || S.phase === 'review' || S.phase === 'retro')) first().click(); } for (let i = 0; i < 90; i++) update(0.05); $('banner').style.display = 'none'; }
+    else if (scene === 'work') for (let i = 0; i < 170; i++) update(0.05);
+    else {
+      for (let i = 0; i < 60000 && !(S.phase === 'retro'); i++) { update(0.05); if (i % 10 === 0 && (S.asks.length || S.phase === 'review')) first().click(); }
+      for (let i = 0; i < 16; i++) update(0.05);
+    }
+  }
+  render(); draw();
+} else requestAnimationFrame(frame);
+</script>
+</html>
