@@ -1,0 +1,16 @@
+__pycache__/
+.venv/
+node_modules/
+.env
+*.local.json
+
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+access.json
+ado.json
+integration-secrets/
+/release-audit-output/
